@@ -1,5 +1,6 @@
 (() => {
   const storageKey = "dp_cart";
+  const paypalOrderStorageKey = "dp_paypal_pending_order";
   const money = (n) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", maximumFractionDigits: 0 }).format(Number(n) || 0);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const keyOf = (item) => item.cart_key || ((item.kind === "bundle" ? "bundle:" : "product:") + item.id);
@@ -39,6 +40,10 @@
     save(cart); render();
   };
   const listPrice = (item) => Math.max(Number(item.price) || 0, Number(item.compare_at_price) || 0);
+  let activePayPalInternalOrderId = null;
+  let activePayPalOrderId = null;
+  let paypalSdkPromise = null;
+  let paypalCaptureStarted = false;
   const totals = (cart) => {
     const subtotal = cart.reduce((sum, item) => sum + listPrice(item) * item.quantity, 0);
     const total = cart.reduce((sum, item) => sum + (Number(item.price) || 0) * item.quantity, 0);
@@ -88,8 +93,15 @@
     render();
     const form = document.querySelector("#deliveryForm");
     const dialog = document.querySelector("#orderReview");
-    const closeDialog = () => dialog && dialog.close();
+    const closeDialog = async () => {
+      if (!await cancelActivePayPalOrder()) return;
+      if (dialog) dialog.close();
+    };
     dialog && dialog.querySelectorAll("[data-close-review]").forEach((b) => b.addEventListener("click", closeDialog));
+    dialog && dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeDialog();
+    });
     document.querySelector("#checkoutBtn")?.addEventListener("click", () => review(form, dialog));
     document.querySelector("#confirmOrderBtn")?.addEventListener("click", () => checkout(form, dialog));
     prefillAddress(form);
@@ -134,7 +146,9 @@
       ? "El pedido se registrará con pago pendiente. El pago se confirmará solo después de validarlo al entregar."
       : method === "whatsapp"
         ? "WhatsApp sirve para coordinar y no crea un pedido en la tienda."
-        : "Este método todavía no cuenta con una pasarela integrada; no se realizará ningún cobro ni se registrará un pedido.";
+        : method === "paypal"
+          ? "La tienda muestra los precios en RD$. PayPal cobrará en USD; el monto convertido aparecerá antes de autorizar el pago."
+          : "El pago con tarjeta todavía no está habilitado; no se realizará ningún cobro ni se registrará un pedido.";
 
     body.innerHTML = `
       <section class="review-order-items">
@@ -162,9 +176,13 @@
       <p class="small muted">${paymentMessage}</p>
     `;
     const confirmButton = document.querySelector("#confirmOrderBtn");
-    confirmButton.textContent = method === "cash_on_delivery" ? "Confirmar pedido contra entrega" : method === "whatsapp" ? "Abrir WhatsApp para coordinar" : "Cerrar revisión";
+    const paypalContainer = document.querySelector("#paypalButtonContainer");
+    if (paypalContainer) paypalContainer.classList.toggle("hidden", method !== "paypal");
+    if (confirmButton) confirmButton.classList.toggle("hidden", method === "paypal");
+    if (confirmButton) confirmButton.textContent = method === "cash_on_delivery" ? "Confirmar pedido contra entrega" : method === "whatsapp" ? "Abrir WhatsApp para coordinar" : "Cerrar revisión";
     confirmButton.dataset.method = method;
     dialog.showModal();
+    if (method === "paypal") renderPayPalButtons(form);
   }
   async function refreshPricesAndStock(cart) {
     const db = window.DP.db;
@@ -202,6 +220,7 @@
   }
   async function checkout(form, dialog) {
     const method = document.querySelector("#confirmOrderBtn").dataset.method;
+    if (method === "paypal") return window.DP.toast("Completa el pago desde el botón de PayPal.");
     if (method === "whatsapp") {
       const config = window.DP_PAYMENT_CONFIG || {};
       const cart = get(), address = addressFrom(form), amount = totals(cart);
@@ -244,5 +263,163 @@
       window.DP.toast("No se pudo crear el pedido: " + error.message);
       button.disabled = false; button.textContent = oldText;
     }
+  }
+
+  async function renderPayPalButtons(form) {
+    const config = window.DP_PAYMENT_CONFIG || {};
+    const container = document.querySelector("#paypalButtons");
+    const status = document.querySelector("#paypalCheckoutStatus");
+    if (!container || !status) return;
+    container.innerHTML = "";
+    status.textContent = "";
+    if (!config.paypalClientId) {
+      status.textContent = "PayPal está pendiente de configuración. La tienda no ha recibido credenciales todavía.";
+      return;
+    }
+    try {
+      await loadPayPalSdk(config.paypalClientId);
+      if (!window.DP.db) throw new Error("Conecta Supabase para usar PayPal.");
+      window.paypal.Buttons({
+        style: { layout: "vertical", shape: "rect", label: "paypal" },
+        createOrder: async () => {
+          if (!form.reportValidity()) throw new Error("Completa primero la dirección de entrega.");
+          if (activePayPalInternalOrderId && activePayPalOrderId) return activePayPalOrderId;
+          const auth = await window.DP.db.auth.getUser();
+          if (auth.error || !auth.data?.user) {
+            location.href = "login.html?next=carrito.html";
+            throw new Error("Inicia sesión para pagar con PayPal.");
+          }
+          const lines = get().map((item) => ({
+            product_id: item.kind === "bundle" ? null : item.id,
+            bundle_id: item.kind === "bundle" ? item.id : null,
+            quantity: Number(item.quantity),
+          }));
+          const result = await invokePayPal("create", {
+            clientId: config.paypalClientId,
+            lines,
+            address: addressFrom(form),
+          });
+          activePayPalInternalOrderId = result.internalOrderId;
+          activePayPalOrderId = result.paypalOrderId;
+          paypalCaptureStarted = false;
+          sessionStorage.setItem(paypalOrderStorageKey, JSON.stringify({
+            internalOrderId: activePayPalInternalOrderId,
+            paypalOrderId: activePayPalOrderId,
+          }));
+          status.textContent = `PayPal cobrará $${Number(result.amount).toFixed(2)} USD. Total del pedido: ${money(result.localTotal)}.`;
+          return result.paypalOrderId;
+        },
+        onApprove: async (data) => {
+          paypalCaptureStarted = true;
+          status.textContent = "Confirmando el pago con PayPal…";
+          try {
+            const result = await invokePayPal("capture", {
+              internalOrderId: activePayPalInternalOrderId,
+              paypalOrderId: data.orderID,
+            });
+            finishPayPalOrder(result);
+          } catch (error) {
+            status.textContent = "No pudimos confirmar el resultado. No vuelvas a pagar; revisa el pedido o contacta a la tienda.";
+            window.DP.toast(error.message || "PayPal no pudo confirmar el pago.");
+          }
+        },
+        onCancel: async () => {
+          await cancelActivePayPalOrder();
+          status.textContent = "Pago cancelado. No se confirmó ningún pedido.";
+        },
+        onError: async (error) => {
+          if (!paypalCaptureStarted) await cancelActivePayPalOrder();
+          status.textContent = "PayPal no pudo completar el pago. Revisa la configuración o inténtalo más tarde.";
+          console.error("PayPal checkout error:", error);
+          window.DP.toast("No se pudo completar el pago con PayPal.");
+        },
+      }).render(container).catch((error) => {
+        status.textContent = "No se pudo iniciar PayPal. Revisa el Client ID o inténtalo más tarde.";
+        console.error("PayPal button render error:", error);
+      });
+    } catch (error) {
+      status.textContent = error.message || "No se pudo cargar PayPal. Inténtalo de nuevo más tarde.";
+    }
+  }
+
+  function loadPayPalSdk(clientId) {
+    if (window.paypal && typeof window.paypal.Buttons === "function") return Promise.resolve();
+    if (paypalSdkPromise) return paypalSdkPromise;
+    paypalSdkPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const url = new URL("https://www.paypal.com/sdk/js");
+      url.searchParams.set("client-id", clientId);
+      url.searchParams.set("currency", "USD");
+      url.searchParams.set("intent", "capture");
+      url.searchParams.set("components", "buttons");
+      script.src = url.toString();
+      script.async = true;
+      script.onload = () => window.paypal?.Buttons ? resolve() : reject(new Error("PayPal no pudo iniciar."));
+      script.onerror = () => reject(new Error("No se pudo cargar el SDK de PayPal."));
+      document.head.appendChild(script);
+    });
+    return paypalSdkPromise;
+  }
+
+  async function invokePayPal(action, values) {
+    const result = await window.DP.db.functions.invoke("paypal-checkout", { body: { action, ...values } });
+    if (result.error) {
+      let message = result.data && result.data.error;
+      if (!message && result.error.context && typeof result.error.context.clone === "function") {
+        try {
+          const body = await result.error.context.clone().json();
+          message = body && body.error;
+        } catch (_) {}
+      }
+      throw new Error(message || result.error.message || "No se pudo conectar con PayPal.");
+    }
+    if (result.data && result.data.error) throw new Error(result.data.error);
+    return result.data || {};
+  }
+
+  function readActivePayPalOrder() {
+    if (activePayPalInternalOrderId && activePayPalOrderId) {
+      return { internalOrderId: activePayPalInternalOrderId, paypalOrderId: activePayPalOrderId };
+    }
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(paypalOrderStorageKey) || "null");
+      if (stored?.internalOrderId && stored?.paypalOrderId) {
+        activePayPalInternalOrderId = stored.internalOrderId;
+        activePayPalOrderId = stored.paypalOrderId;
+        return stored;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function cancelActivePayPalOrder() {
+    const active = readActivePayPalOrder();
+    if (!active || paypalCaptureStarted || !window.DP.db) return true;
+    try {
+      await invokePayPal("cancel", { internalOrderId: active.internalOrderId });
+      activePayPalInternalOrderId = null;
+      activePayPalOrderId = null;
+      sessionStorage.removeItem(paypalOrderStorageKey);
+      return true;
+    } catch (error) {
+      window.DP.toast(error.message || "No se pudo cancelar la reserva del pedido.");
+      return false;
+    }
+  }
+
+  function finishPayPalOrder(result) {
+    localStorage.removeItem(storageKey);
+    render();
+    window.DP.updateCount && window.DP.updateCount();
+    const dialog = document.querySelector("#orderReview");
+    if (dialog?.open) dialog.close();
+    const success = document.querySelector("#checkoutResult");
+    success.classList.remove("hidden");
+    success.classList.add("success");
+    success.textContent = `Pago PayPal confirmado. Pedido #${String(result.orderId).slice(0, 8)} por ${money(result.localTotal)}; cobro de $${Number(result.paymentAmount).toFixed(2)} USD.`;
+    activePayPalInternalOrderId = null;
+    activePayPalOrderId = null;
+    paypalCaptureStarted = false;
+    sessionStorage.removeItem(paypalOrderStorageKey);
   }
 })();

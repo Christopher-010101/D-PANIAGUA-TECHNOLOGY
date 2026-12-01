@@ -32,6 +32,8 @@ En Supabase abre **SQL Editor → New query** y ejecuta los archivos que aún no
 
 La última migración agrega combos, dirección de entrega, historial de pedidos e inventario, estados de publicación y operaciones transaccionales de checkout y administración. Está preparada para conservar las filas existentes. En los pedidos anteriores, el sistema no repone inventario al cancelarlos porque no puede saber si se había reservado.
 
+Si ya aplicaste `database/migracion_comercio_admin.sql`, vuelve a ejecutar el archivo actualizado para habilitar el borrado seguro de pedidos pendientes o cancelados sin pagos confirmados ni reembolsados.
+
 Los scripts crean perfiles, categorías, productos, pedidos, líneas de pedido, reseñas y mensajes de contacto; incluyen relaciones, restricciones, índices, trigger de perfil y RLS. El archivo de datos carga seis productos de referencia con URLs de fotografías y puede ejecutarse nuevamente para actualizar el catálogo sin duplicar esos artículos.
 
 ## 4. Crear el primer administrador de forma segura
@@ -120,5 +122,7 @@ El registro automático asigna siempre `customer`. No existe un formulario públ
 - Ejecuta `database/migracion_metodos_pago.sql` y después `database/migracion_comercio_admin.sql` para habilitar el pedido con dirección, combos e inventario transaccional.
 - Contra entrega registra el pedido con pago pendiente; el administrador lo confirma después de validar el cobro.
 - WhatsApp abre una conversación con el carrito preparado al número 829-672-6146.
-- PayPal y tarjeta permanecen sin cobro hasta integrar una pasarela y su validación en servidor. La tienda no marca esos pagos como realizados ni crea un pedido por esos métodos mientras no estén conectados.
+- PayPal ya tiene preparada la integración en `database/migracion_paypal.sql` y `supabase/functions/paypal-checkout`, pero no cobrará hasta ejecutar la migración y configurar las credenciales/tasa en Supabase. Usa USD con una tasa DOP/USD guardada como secreto de servidor. Primero debe probarse en Sandbox.
+- Los pagos con tarjeta siguen deshabilitados.
+- Para publicar en Netlify desde el repositorio conectado y enviar el sitemap a Google Search Console, consulta `docs/PUBLICAR-Y-ACTIVAR-PAYPAL.md`. `netlify.toml` ejecuta el build y publica solo `dist/`.
 - Nunca solicites ni almacenes números de tarjeta o CVV en el frontend.

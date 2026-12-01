@@ -121,7 +121,7 @@
               <label><input type="radio" name="paymentMethod" value="whatsapp"> Coordinar por WhatsApp
               </label>
             </div>
-            <p class="small muted">PayPal y tarjeta no procesan cobros hasta integrar un proveedor y su confirmación de servidor. WhatsApp solo abre una conversación; no crea un pedido.
+            <p class="small muted">PayPal requiere que la tienda configure sus credenciales y la conversión a USD. Los pagos con tarjeta todavía no están habilitados. WhatsApp solo abre una conversación; no crea un pedido.
             </p>
 
     <button class="primary" id="checkoutBtn" type="button" style="width:100%">Revisar pedido</button>
@@ -144,6 +144,10 @@
 <button type="button" class="icon-btn" data-close-review aria-label="Cerrar">×</button>
       </div>
       <div id="orderReviewBody">
+      </div>
+      <div id="paypalButtonContainer" class="hidden">
+        <p id="paypalCheckoutStatus" class="small muted" role="status"></p>
+        <div id="paypalButtons"></div>
       </div>
       <div class="dialog-actions"><button type="button" class="btn-outline" data-close-review>Volver</button><button type="button" class="primary" id="confirmOrderBtn">Confirmar pedido contra entrega</button>
       </div>

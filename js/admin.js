@@ -90,10 +90,6 @@
     }
     document.querySelectorAll("[data-admin-content]").forEach((node) => node.classList.remove("hidden"));
     if (notice) notice.classList.add("hidden");
-    const nav = $(".admin-side nav");
-    if (nav && !nav.querySelector('a[href="combos.html"]')) {
-      const link = document.createElement("a"); link.href = "combos.html"; link.textContent = "✦ Ofertas y combos"; nav.insertBefore(link, nav.querySelector('a[href="../index.html"]'));
-    }
     const page = document.body.dataset.adminPage;
     const tasks = { dashboard: dashboardPage, products: productsPage, orders: ordersPage, users: usersPage, reviews: reviewsPage, bundles: bundlesPage };
     if (tasks[page]) await tasks[page]();
@@ -408,7 +404,12 @@
               <small class="table-sub">${esc(methods[o.payment_method] || "—")}</small>
             </td>
             <td>${statusBadge(o.status, statuses)}</td>
-            <td><button class="btn-outline btn-small" data-order="${esc(o.id)}">Ver / editar</button></td>
+            <td>
+              <div class="table-actions">
+                <button class="btn-outline btn-small" data-order="${esc(o.id)}">Ver / editar</button>
+                <button class="btn-outline btn-small danger" data-delete-order="${esc(o.id)}" ${["pending", "cancelled"].includes(o.status) && !["confirmed", "refunded"].includes(o.payment_status) ? "" : 'disabled title="Solo se pueden eliminar pedidos pendientes o cancelados sin pago confirmado ni reembolsado."'}>Eliminar</button>
+              </div>
+            </td>
           </tr>
         `;
               }).join("")}
@@ -417,6 +418,20 @@
         </div>
       ` : '<div class="empty">No hay pedidos para esos filtros.</div>';
       host.querySelectorAll("[data-order]").forEach((button) => button.addEventListener("click", () => openOrder(orders.find((o) => o.id === button.dataset.order))));
+      host.querySelectorAll("[data-delete-order]").forEach((button) => button.addEventListener("click", async () => {
+        const order = orders.find((o) => o.id === button.dataset.deleteOrder);
+        if (!order || !["pending", "cancelled"].includes(order.status) || ["confirmed", "refunded"].includes(order.payment_status)) return;
+        if (!confirm("¿Eliminar el pedido #" + order.id.slice(0, 8) + "? Se eliminarán sus artículos y su historial. Si aún tenía inventario reservado, se devolverá. Esta acción no se puede deshacer.")) return;
+        button.disabled = true;
+        const deleted = await db.rpc("admin_delete_order", { p_order_id: order.id });
+        if (deleted.error) {
+          button.disabled = false;
+          toast("No se pudo eliminar el pedido: " + deleted.error.message);
+          return;
+        }
+        toast("Pedido eliminado y existencias devueltas si correspondía.");
+        await load();
+      }));
     }
     async function openOrder(order) {
       const currentItems = items.filter((x) => x.order_id === order.id);

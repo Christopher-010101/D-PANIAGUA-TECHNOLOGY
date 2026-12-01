@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+# La compilación agrega la URL del sitemap cuando SITE_URL esté configurado.

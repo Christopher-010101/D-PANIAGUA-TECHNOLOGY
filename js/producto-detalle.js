@@ -11,7 +11,7 @@
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let product=null, session=null;
 
- if(!productId){host.innerHTML='<p>No se indicó qué producto quieres consultar. <a href="index.html">Volver al inicio</a>.</p>';form.hidden=true;return;}
+ if(!productId){setMeta('robots','noindex, nofollow');host.innerHTML='<p>No se indicó qué producto quieres consultar. <a href="index.html">Volver al inicio</a>.</p>';form.hidden=true;return;}
 
  if(db){
   const {data,error}=await db.from('products').select('*,categories(name,slug)').eq('id',productId).maybeSingle();
@@ -22,10 +22,28 @@
   if(product)product={...product,category_name:product.category_slug};
  }
  if(!product){
+  setMeta('robots','noindex, nofollow');
   host.innerHTML='<div class="empty"><h2>Producto no encontrado</h2><p>Comprueba el enlace o vuelve a la categoría.</p><a class="btn btn-primary" href="index.html">Volver al inicio</a></div>';form.hidden=true;return;
  }
 
- document.title=product.name+" | D'Paniagua Technology";
+ const publicProduct=Boolean(db&&product.is_published&&product.status==='active');
+ const pageTitle=String(product.name||'Producto').trim()+" | D'Paniagua Technology";
+ const pageDescription=String(product.description||'Consulta las características y disponibilidad de este producto.')
+  .replace(/\s+/g,' ').trim().slice(0,155);
+ document.title=pageTitle;
+ setMeta('description',pageDescription);
+ setMeta('robots',publicProduct?'index, follow':'noindex, nofollow');
+ setMeta('og:title',pageTitle,'property');
+ setMeta('og:description',pageDescription,'property');
+ const siteUrl=document.querySelector('meta[name="site-url"]')?.content;
+ if(publicProduct&&siteUrl){
+  const canonical=new URL('producto.html',siteUrl);
+  canonical.searchParams.set('id',String(product.id));
+  let canonicalLink=document.querySelector('link[rel="canonical"]');
+  if(!canonicalLink){canonicalLink=document.createElement('link');canonicalLink.rel='canonical';document.head.appendChild(canonicalLink);}
+  canonicalLink.href=canonical.toString();
+  setMeta('og:url',canonical.toString(),'property');
+ }
  document.getElementById('detailCategory').textContent=product.category_name||'Producto';
  const image=product.image||product.image_url||product.fallback_image||'assets/img/accesorios.svg';
  const gallery=[image,...(product.image_urls||[])].filter((src,index,all)=>src&&all.indexOf(src)===index);
@@ -132,6 +150,12 @@
    : '<p class="small">Todavía no hay reseñas para este producto. ¡Sé el primero en opinar!</p>';
  }
  await loadReviews();
+
+ function setMeta(key,value,attribute='name'){
+  let meta=document.querySelector(`meta[${attribute}="${key}"]`);
+  if(!meta){meta=document.createElement('meta');meta.setAttribute(attribute,key);document.head.appendChild(meta);}
+  meta.content=value;
+ }
 
  form.addEventListener('submit',async e=>{
   e.preventDefault();
