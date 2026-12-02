@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="Descubre combos de productos tecnológicos y para el hogar en nuestra tienda.">
+    <title>Combos especiales | D'Paniagua Technology</title>
+    <link rel="icon" href="assets/img/logo.svg">
+    <link rel="stylesheet" href="css/global.css">
+    <link rel="stylesheet" href="css/productos.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-wrap">
+        <a class="brand" href="index.html">
+          <img src="assets/img/logo.svg" alt="D'Paniagua Technology">
+        </a>
+        <button class="menu-toggle" id="menuToggle" aria-label="Abrir menú">☰</button>
+        <nav class="nav-links" id="navLinks">
+          <a href="index.html">Inicio</a>
+          <a href="celulares.html">Celulares</a>
+          <a href="laptops.html">Laptops</a>
+          <a href="tablets.html">Tablets</a>
+          <a href="televisores.html">TV</a>
+          <a href="electrodomesticos.html">Hogar</a>
+          <a href="accesorios.html">Accesorios</a>
+          <a href="ofertas.html">Ofertas</a>
+          <a href="combos.html" aria-current="page">Combos</a>
+          <a href="resenas.html">Reseñas</a>
+          <a href="contacto.html">Contacto</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="login-link small" href="login.html">Entrar</a>
+          <a class="icon-btn" href="carrito.html" aria-label="Carrito">🛒<span class="cart-count" data-cart-count>0</span></a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="page-hero">
+        <div class="container">
+          <span class="eyebrow">Catálogo D'Paniagua</span>
+          <h1>Combos especiales</h1>
+          <p>Productos seleccionados en paquetes con precio especial y existencias limitadas.</p>
+        </div>
+      </section>
+
+      <section class="catalog-layout">
+        <div class="container">
+          <div class="catalog-meta">
+            <span>Combos publicados y disponibles</span>
+            <span>Precios en pesos dominicanos (RD$)</span>
+          </div>
+          <div class="grid" id="bundleGrid" aria-live="polite" style="margin-top:18px"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <img class="footer-logo" src="assets/img/logo.svg" alt="D'Paniagua Technology">
+            <p>Tecnología para avanzar. Una experiencia de compra clara, moderna y confiable.</p>
+          </div>
+          <div>
+            <h3>Explorar</h3>
+            <div class="footer-links">
+              <a href="celulares.html">Celulares</a>
+              <a href="laptops.html">Laptops</a>
+              <a href="televisores.html">Televisores</a>
+              <a href="ofertas.html">Ofertas</a>
+              <a href="combos.html">Combos</a>
+            </div>
+          </div>
+          <div>
+            <h3>Ayuda</h3>
+            <div class="footer-links">
+              <a href="resenas.html">Reseñas</a>
+              <a href="contacto.html">Contacto</a>
+              <a href="login.html">Mi cuenta</a>
+            </div>
+          </div>
+          <div>
+            <h3>Contacto demo</h3>
+            <div class="footer-links">
+              <span>📍 Boca Chica, República Dominicana</span>
+              <span>✉️ contacto@dpaniagua.example</span>
+              <span>☎️ +1 (809) 555-0142</span>
+              <span>Instagram · Facebook</span>
+            </div>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span id="year"></span> D'Paniagua Technology · Proyecto académico</span>
+          <span>Precios y productos de demostración, no inventario real.</span>
+        </div>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase.js"></script>
+    <script src="js/global.js"></script>
+    <script src="js/carrito.js"></script>
+    <script src="js/combos.js"></script>
+  </body>
+</html>

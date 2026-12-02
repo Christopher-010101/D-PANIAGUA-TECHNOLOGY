@@ -24,6 +24,7 @@ const publicPages = [
   "electrodomesticos.html",
   "accesorios.html",
   "ofertas.html",
+  "combos.html",
   "resenas.html",
   "contacto.html",
 ];
@@ -37,6 +38,7 @@ const descriptions = {
   "electrodomesticos.html": "Explora electrodomésticos disponibles en D'Paniagua Technology.",
   "accesorios.html": "Consulta accesorios tecnológicos disponibles en D'Paniagua Technology.",
   "ofertas.html": "Consulta las ofertas y combos publicados en D'Paniagua Technology.",
+  "combos.html": "Descubre combos de productos tecnológicos y para el hogar en nuestra tienda.",
   "resenas.html": "Lee y comparte reseñas sobre productos de D'Paniagua Technology.",
   "contacto.html": "Consulta la página de contacto de D'Paniagua Technology.",
 };
@@ -150,8 +152,8 @@ function setMeta(html, key, value, attribute = "name") {
 
 function getMeta(html, key) {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = html.match(new RegExp(`<meta\\s+name=["']${escapedKey}["']\\s+content=["']([^"']*)["'][^>]*>`, "i"));
-  return match ? match[1] : "";
+  const match = html.match(new RegExp(`<meta\\s+name=["']${escapedKey}["']\\s+content=(["'])(.*?)\\1[^>]*>`, "i"));
+  return match ? match[2] : "";
 }
 
 function getTitle(html) {
