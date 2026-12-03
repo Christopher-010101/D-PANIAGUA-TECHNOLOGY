@@ -29,6 +29,7 @@ En Supabase abre **SQL Editor → New query** y ejecuta los archivos que aún no
 3. `database/datos_prueba.sql` (opcional, contiene productos de demostración)
 4. `database/migracion_metodos_pago.sql`
 5. `database/migracion_comercio_admin.sql`
+6. `database/migracion_paypal.sql` (opcional, solo para habilitar PayPal)
 
 La última migración agrega combos, dirección de entrega, historial de pedidos e inventario, estados de publicación y operaciones transaccionales de checkout y administración. Está preparada para conservar las filas existentes. En los pedidos anteriores, el sistema no repone inventario al cancelarlos porque no puede saber si se había reservado.
 
@@ -122,7 +123,7 @@ El registro automático asigna siempre `customer`. No existe un formulario públ
 - Ejecuta `database/migracion_metodos_pago.sql` y después `database/migracion_comercio_admin.sql` para habilitar el pedido con dirección, combos e inventario transaccional.
 - Contra entrega registra el pedido con pago pendiente; el administrador lo confirma después de validar el cobro.
 - WhatsApp abre una conversación con el carrito preparado al número 829-672-6146.
-- PayPal ya tiene preparada la integración en `database/migracion_paypal.sql` y `supabase/functions/paypal-checkout`, pero no cobrará hasta ejecutar la migración y configurar las credenciales/tasa en Supabase. Usa USD con una tasa DOP/USD guardada como secreto de servidor. Primero debe probarse en Sandbox.
+- PayPal ya tiene preparada la integración en `database/migracion_paypal.sql` y `supabase/functions/paypal-checkout`, pero no cobrará hasta ejecutar la migración opcional, desplegar la Edge Function y configurar las credenciales/tasa en Supabase. Sigue la guía `docs/PUBLICAR-Y-ACTIVAR-PAYPAL.md`; usa USD con una tasa DOP/USD guardada como secreto de servidor y prueba primero en Sandbox.
 - Los pagos con tarjeta siguen deshabilitados.
 - Para publicar en Netlify desde el repositorio conectado y enviar el sitemap a Google Search Console, consulta `docs/PUBLICAR-Y-ACTIVAR-PAYPAL.md`. `netlify.toml` ejecuta el build y publica solo `dist/`.
 - Nunca solicites ni almacenes números de tarjeta o CVV en el frontend.

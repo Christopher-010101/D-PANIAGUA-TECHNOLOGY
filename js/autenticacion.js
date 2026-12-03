@@ -14,6 +14,15 @@
  const feedback=document.querySelector('#authFeedback');
  const message=document.querySelector('#authMessage');
  let creating=false;
+ const safeNext=()=>{
+  const requested=new URLSearchParams(location.search).get('next');
+  if(!requested)return 'index.html';
+  try{
+   const target=new URL(requested,location.href);
+   if(target.origin!==location.origin||!/^\/?[a-z0-9-]+\.html$/i.test(target.pathname))return 'index.html';
+   return `${target.pathname.replace(/^\//,'')}${target.search}${target.hash}`;
+  }catch(_){return 'index.html';}
+ };
  const showMessage=(text,ok=false)=>{
   feedback.textContent=text;
   feedback.classList.toggle('success',ok);
@@ -48,7 +57,7 @@
     if(error)throw error;
     if(data.session){
      showMessage('¡Cuenta creada! Ya puedes utilizar tu cuenta.',true);
-     setTimeout(()=>location.href=new URLSearchParams(location.search).get('next')||'index.html',900);
+     setTimeout(()=>location.href=safeNext(),900);
     }else{
      // Supabase no devolvió una sesión: normalmente sigue activa la confirmación
      // de correo. El cambio debe hacerse en el Dashboard de Supabase.
@@ -60,7 +69,7 @@
    }else{
     const {error}=await db.auth.signInWithPassword({email,password});
     if(error)throw error;
-    location.href=new URLSearchParams(location.search).get('next')||'index.html';
+    location.href=safeNext();
    }
   }catch(error){
    const raw=String(error.message||'');

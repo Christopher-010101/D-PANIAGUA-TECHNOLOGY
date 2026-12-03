@@ -99,9 +99,18 @@
     }
   });
 
-  const cart = () => JSON.parse(localStorage.getItem("dp_cart") || "[]");
+  const cart = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("dp_cart") || "[]");
+      return Array.isArray(saved)
+        ? saved.filter((item) => item && typeof item === "object")
+        : [];
+    } catch (_) {
+      return [];
+    }
+  };
   const updateCount = () => {
-    const quantity = cart().reduce((sum, item) => sum + item.quantity, 0);
+    const quantity = cart().reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0);
     document.querySelectorAll("[data-cart-count]").forEach((element) => {
       element.textContent = quantity;
     });
