@@ -4,9 +4,9 @@ La rúbrica tiene seis criterios de 5 puntos. El sitio permite demostrar cinco d
 
 ## Integrante 1: diseño, temática y navegación
 
-> D'Paniagua Technology es una tienda de tecnología. Usamos una identidad visual negra y roja, tipografía consistente, tarjetas e ilustraciones SVG propias. La interfaz se adapta a móvil y escritorio. Desde el menú se puede ir a las categorías, ofertas, reseñas, contacto, cuenta y carrito. En el inicio se ve una presentación audiovisual original con subtítulos y lectura en voz alta.
+> D'Paniagua Technology es una tienda de tecnología. Usamos una identidad visual negra y roja, tipografía consistente, tarjetas e ilustraciones SVG propias. La interfaz se adapta a móvil y escritorio. Desde el menú se puede ir a las categorías, ofertas, reseñas, contacto, cuenta y carrito.
 
-Demostración: abre el menú en tamaño móvil, navega a una categoría y vuelve al inicio. Reproduce el video y activa el audio.
+Demostración: abre el menú en tamaño móvil, navega a una categoría y vuelve al inicio. Muestra las ilustraciones y las imágenes del catálogo.
 
 ## Integrante 2: funciones y programación
 
