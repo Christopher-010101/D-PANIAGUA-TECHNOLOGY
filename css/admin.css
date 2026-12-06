@@ -705,6 +705,9 @@
   gap:8px
 }
 .checkout-summary input[type=radio] {
+  width:auto;
+  flex:0 0 auto;
+  margin:0;
   accent-color:var(--red)
 }
 .cart-line {

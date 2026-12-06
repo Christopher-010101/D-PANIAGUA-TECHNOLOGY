@@ -712,6 +712,9 @@ begin
   return v_pedido;
 end;
 $$;
+-- Elimina la firma anterior de dos argumentos para que PostgREST no encuentre
+-- dos candidatos cuando p_payment_method tenga un valor por defecto.
+drop function if exists public.create_order_with_inventory(jsonb,jsonb);
 revoke all on function public.create_order_with_inventory(jsonb,jsonb,text) from public,anon;
 grant execute on function public.create_order_with_inventory(jsonb,jsonb,text) to authenticated;
 

@@ -127,10 +127,12 @@
   }
   const {data,error}=await db.rpc('listar_resenas_publicas',{p_id_producto:product.id});
   if(error){summary.textContent='';reviewList.innerHTML='<p class="small">No se pudieron cargar las reseñas aprobadas.</p>';return;}
-  const rows=data||[],avg=rows.length?rows.reduce((n,r)=>n+Number(r.rating),0)/rows.length:0;
+  const rows=data||[];
+  const ratings=rows.map(review=>Number(review.calificacion)).filter(rating=>Number.isFinite(rating)&&rating>=1&&rating<=5);
+  const avg=ratings.length?ratings.reduce((sum,rating)=>sum+rating,0)/ratings.length:0;
   summary.innerHTML = `
-   <strong>${rows.length ? avg.toFixed(1) : "—"} / 5</strong>
-   <span class="review-stars">${rows.length
+   <strong>${ratings.length ? avg.toFixed(1) : "—"} / 5</strong>
+   <span class="review-stars">${ratings.length
      ? "★".repeat(Math.round(avg)) + "☆".repeat(5 - Math.round(avg))
      : "☆☆☆☆☆"}</span>
    <span>${rows.length} reseña(s)</span>

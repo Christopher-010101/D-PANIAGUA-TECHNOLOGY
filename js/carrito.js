@@ -279,7 +279,11 @@
     const button = document.querySelector("#confirmOrderBtn"), oldText = button.textContent;
     button.disabled = true; button.textContent = "Validando existencias…";
     try {
-      const result = await db.rpc("create_order_with_inventory", { p_lines: lines, p_delivery_address: address });
+      const result = await db.rpc("create_order_with_inventory", {
+        p_lines: lines,
+        p_delivery_address: address,
+        p_payment_method: method
+      });
       if (result.error) throw result.error;
       const orderId = result.data;
       const saved = await db.from("pedidos").select("total,estado_pago,estado_pedido").eq("id_pedido", orderId).single();

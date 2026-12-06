@@ -29,8 +29,10 @@
         <span class="review-date">${new Date(r.fecha_publicacion).toLocaleDateString('es-DO')}</span></header>
         <p>${esc(r.comentario)}</p>${r.compra_verificada ? '<span class="small">Compra verificada</span>' : ''}
       </article>`).join('') : '<div class="empty">Todavía no hay reseñas aprobadas.</div>';
-    const avg = rows.length ? rows.reduce((sum, r) => sum + Number(r.rating), 0) / rows.length : 0;
-    document.querySelector('#reviewAverage').textContent = rows.length ? `${avg.toFixed(1)}/5` : '—';
+    const ratings = rows.map((review) => Number(review.calificacion))
+      .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5);
+    const avg = ratings.length ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length : 0;
+    document.querySelector('#reviewAverage').textContent = ratings.length ? `${avg.toFixed(1)}/5` : '—';
     document.querySelector('#reviewCount').textContent = `${rows.length} reseña(s)`;
   }
 
@@ -50,7 +52,7 @@
     submit.disabled = true;
     const { error } = await db.from('resenas').insert({
       usuario_id: user.id, calificacion: rating, comentario: body,
-      esta_visible: false, compra_verificada: false
+      esta_visible: true, compra_verificada: false
     });
     submit.disabled = false;
     if (error) {
@@ -58,7 +60,8 @@
       return window.DP.toast(`No se pudo enviar la reseña: ${error.message}`);
     }
     form.reset();
-    window.DP.toast('Reseña enviada. El administrador debe aprobarla antes de publicarse.');
+    await loadReviews();
+    window.DP.toast('¡Tu reseña se publicó correctamente!');
   });
 
   await loadReviews();
