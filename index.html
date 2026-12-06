@@ -492,6 +492,39 @@
       </section>
 
 
+      <section class="section multimedia-section" aria-labelledby="multimedia-title">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Recorrido audiovisual</span>
+              <h2 id="multimedia-title">Conoce D'Paniagua Technology</h2>
+              <p>Una presentación breve de la tienda, sus categorías y la experiencia de compra.</p>
+            </div>
+          </div>
+          <div class="multimedia-card">
+            <div class="multimedia-screen">
+              <canvas id="storeIntroCanvas" width="960" height="540" role="img" aria-label="Presentación animada de D'Paniagua Technology">
+                Presentación visual de la tienda y sus categorías de tecnología.
+              </canvas>
+              <video id="storeIntroVideo" class="hidden" controls playsinline preload="none" aria-label="Video de presentación de D'Paniagua Technology">
+                <track kind="captions" src="assets/media/presentacion-es.vtt" srclang="es" label="Español" default>
+                Tu navegador no puede reproducir este video.
+              </video>
+            </div>
+            <div class="multimedia-copy">
+              <span class="eyebrow">Presentación original</span>
+              <h3>Tecnología para avanzar</h3>
+              <p>Explora celulares, laptops, tablets, electrodomésticos, ofertas y las funciones principales de la tienda.</p>
+              <div class="multimedia-actions">
+                <button class="btn btn-primary" id="generateIntroVideo" type="button">Crear y reproducir video</button>
+                <button class="btn btn-outline" id="listenIntro" type="button" aria-pressed="false">Escuchar presentación</button>
+              </div>
+              <p id="multimediaStatus" class="small" role="status" aria-live="polite">El video original se prepara en este dispositivo al solicitarlo. El audio usa la voz disponible en el navegador.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
 
         
       <!-- RESEÑAS -->
@@ -712,6 +745,9 @@
 
 
     <script src="js/inicio.js"></script>
+
+    <!-- Presentación audiovisual de la tienda -->
+    <script src="js/multimedia.js"></script>
 
 
   </body>

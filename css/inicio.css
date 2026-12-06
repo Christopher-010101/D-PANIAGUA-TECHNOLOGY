@@ -37,6 +37,66 @@
   margin:0
 }
 
+.multimedia-section {
+  background:linear-gradient(180deg,#101116 0%,#09090b 100%)
+}
+
+.multimedia-card {
+  display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:linear-gradient(125deg,#17181e,#101116);
+  box-shadow:var(--shadow)
+}
+
+.multimedia-screen {
+  min-width:0;
+  background:#090b11;
+  aspect-ratio:16/9
+}
+
+.multimedia-screen canvas,
+.multimedia-screen video {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain
+}
+
+.multimedia-copy {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:flex-start;
+  padding:clamp(22px,4vw,42px)
+}
+
+.multimedia-copy h3 {
+  margin-top:10px;
+  font-size:clamp(1.4rem,2vw,1.9rem)
+}
+
+.multimedia-copy > p {
+  max-width:440px
+}
+
+.multimedia-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:12px 0
+}
+
+.multimedia-actions button {
+  min-height:46px
+}
+
+.multimedia-copy #multimediaStatus {
+  margin:8px 0 0
+}
+
 @media(max-width:760px) {
   .home-search {
     width:100%
@@ -50,5 +110,13 @@
   .reviews-invitation {
     align-items:flex-start;
     flex-direction:column
+  }
+
+  .multimedia-card {
+    grid-template-columns:1fr
+  }
+
+  .multimedia-copy {
+    padding:22px
   }
 }
