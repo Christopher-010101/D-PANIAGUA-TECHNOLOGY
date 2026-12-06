@@ -1,3 +1,7 @@
+.reviews-layout > .panel {
+  align-self:start
+}
+
 .review-card {
   padding:22px
 }
