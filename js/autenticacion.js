@@ -1,5 +1,29 @@
 (async()=>{
  const db=window.DP?.db;
+ const logoutButton=document.querySelector('#logoutBtn');
+ logoutButton?.addEventListener('click',async event=>{
+  event.preventDefault();
+  if(logoutButton.dataset.signingOut==='true')return;
+  logoutButton.dataset.signingOut='true';
+  logoutButton.setAttribute('aria-busy','true');
+  logoutButton.textContent='Cerrando sesión…';
+  try{
+   if(db?.auth){
+    const {error}=await db.auth.signOut();
+    if(error){
+     const {error:localError}=await db.auth.signOut({scope:'local'});
+     if(localError)console.error('No se pudo cerrar la sesión local:',localError);
+    }
+   }
+  }catch(error){
+   try{
+    const {error:localError}=await db?.auth?.signOut({scope:'local'})||{};
+    if(localError)console.error('No se pudo cerrar la sesión local:',localError);
+   }catch(localError){console.error('No se pudo cerrar la sesión:',localError);}
+  }finally{
+   location.replace('login.html');
+  }
+ });
  const form=document.querySelector('#loginForm');
  if(!form)return;
  if(!db){
@@ -84,7 +108,6 @@
   }
   finally{submit.disabled=false;if(submit.textContent.endsWith('…'))submit.textContent=creating?'Crear cuenta':'Entrar';}
  });
- document.querySelector('#logoutBtn')?.addEventListener('click',async()=>{await db.auth.signOut();location.href='../index.html'});
  const {data:{user}}=await db.auth.getUser();
  if(user){document.querySelectorAll('[data-user-email]').forEach(e=>e.textContent=user.email);document.querySelectorAll('[data-logged-in]').forEach(e=>e.classList.remove('hidden'));}
 })();
