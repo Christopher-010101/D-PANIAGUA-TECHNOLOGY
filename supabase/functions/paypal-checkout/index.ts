@@ -79,9 +79,10 @@ Deno.serve(async (req) => {
       if (created.error || !created.data) throw new Error(created.error?.message || "No se pudo reservar el inventario.");
       const internalOrderId = String(created.data);
       try {
-        const { data: order, error: orderError } = await adminDb.from("orders")
-          .select("id,user_id,total,status,payment_method,payment_status")
-          .eq("id", internalOrderId).eq("user_id", user.id).maybeSingle();
+        const { data: orderRow, error: orderError } = await adminDb.from("pedidos")
+          .select("id_pedido,usuario_id,total,estado_pedido,metodo_pago,estado_pago")
+          .eq("id_pedido", internalOrderId).eq("usuario_id", user.id).maybeSingle();
+        const order = pedidoFromDatabase(orderRow);
         if (orderError || !order || order.status !== "pending" || order.payment_method !== "paypal" || order.payment_status !== "pending") {
           throw new Error("No se pudo verificar la orden creada.");
         }
@@ -105,14 +106,14 @@ Deno.serve(async (req) => {
         });
         if (!providerOrder.id) throw new Error("PayPal no devolvió un identificador de orden.");
 
-        const saved = await adminDb.from("orders").update({
-          paypal_order_id: providerOrder.id,
-          payment_currency: "USD",
-          payment_amount: amount,
-          payment_exchange_rate: paypal.dopPerUsd,
-        }).eq("id", internalOrderId).eq("user_id", user.id)
-          .eq("payment_status", "pending").eq("status", "pending")
-          .select("id").maybeSingle();
+        const saved = await adminDb.from("pedidos").update({
+          id_orden_paypal: providerOrder.id,
+          moneda_pago: "USD",
+          monto_pago: amount,
+          tasa_cambio_pago: paypal.dopPerUsd,
+        }).eq("id_pedido", internalOrderId).eq("usuario_id", user.id)
+          .eq("estado_pago", "pending").eq("estado_pedido", "pending")
+          .select("id_pedido").maybeSingle();
         if (saved.error || !saved.data) throw new Error("No se pudo guardar la referencia de PayPal.");
 
         return json({
@@ -133,9 +134,10 @@ Deno.serve(async (req) => {
 
     const internalOrderId = String(body.internalOrderId || "");
     if (!isUuid(internalOrderId)) return json({ error: "Identificador de pedido no válido." }, 400);
-    const { data: order, error: orderError } = await adminDb.from("orders")
-      .select("id,user_id,total,status,payment_method,payment_status,paypal_order_id,payment_currency,payment_amount,payment_exchange_rate,payment_reference")
-      .eq("id", internalOrderId).eq("user_id", user.id).maybeSingle();
+    const { data: orderRow, error: orderError } = await adminDb.from("pedidos")
+      .select("id_pedido,usuario_id,total,estado_pedido,metodo_pago,estado_pago,id_orden_paypal,moneda_pago,monto_pago,tasa_cambio_pago,referencia_pago")
+      .eq("id_pedido", internalOrderId).eq("usuario_id", user.id).maybeSingle();
+    const order = pedidoFromDatabase(orderRow);
     if (orderError || !order || order.payment_method !== "paypal") return json({ error: "No se encontró una orden PayPal de tu cuenta." }, 404);
 
     if (body.action === "cancel") {
@@ -203,25 +205,25 @@ Deno.serve(async (req) => {
       return json({ error: "La captura PayPal no coincide con el monto esperado; revisa el pago antes de reintentar." }, 409);
     }
 
-    const confirmed = await adminDb.from("orders").update({
-      status: "confirmed",
-      payment_status: "confirmed",
-      payment_reference: capture.id,
-    }).eq("id", order.id).eq("user_id", user.id).eq("paypal_order_id", paypalOrderId)
-      .eq("status", "pending").eq("payment_status", "pending")
-      .select("id").maybeSingle();
+    const confirmed = await adminDb.from("pedidos").update({
+      estado_pedido: "confirmed",
+      estado_pago: "confirmed",
+      referencia_pago: capture.id,
+    }).eq("id_pedido", order.id).eq("usuario_id", user.id).eq("id_orden_paypal", paypalOrderId)
+      .eq("estado_pedido", "pending").eq("estado_pago", "pending")
+      .select("id_pedido").maybeSingle();
     if (confirmed.error || !confirmed.data) {
-      const { data: current } = await adminDb.from("orders").select("payment_status,payment_reference")
-        .eq("id", order.id).eq("user_id", user.id).maybeSingle();
-      if (current?.payment_status !== "confirmed" || current.payment_reference !== capture.id) {
+      const { data: current } = await adminDb.from("pedidos").select("estado_pago,referencia_pago")
+        .eq("id_pedido", order.id).eq("usuario_id", user.id).maybeSingle();
+      if (current?.estado_pago !== "confirmed" || current.referencia_pago !== capture.id) {
         return json({ error: "PayPal capturó el pago, pero la tienda no pudo actualizar el pedido. No pagues otra vez; contacta a la tienda." }, 503);
       }
     } else {
-      const { error: historyError } = await adminDb.from("order_history").insert({
-        order_id: order.id,
-        changed_by: user.id,
-        change_type: "paypal_payment_confirmed",
-        changes: { status: "confirmed", payment_status: "confirmed", capture_id: capture.id, amount: expectedAmount, currency: "USD" },
+      const { error: historyError } = await adminDb.from("historial_pedidos").insert({
+        id_pedido: order.id,
+        usuario_id: user.id,
+        tipo_cambio: "paypal_payment_confirmed",
+        cambios: { estado_pedido: "confirmed", estado_pago: "confirmed", capture_id: capture.id, amount: expectedAmount, currency: "USD" },
       });
       if (historyError) console.error("No se pudo agregar el historial del pago PayPal:", historyError.message);
     }
@@ -299,6 +301,23 @@ function validateProviderOrder(providerOrder: any, internalOrderId: string, expe
 
 async function cancelInternalOrder(adminDb: ReturnType<typeof createClient>, orderId: string, userId: string) {
   return await adminDb.rpc("cancel_pending_paypal_order", { p_order_id: orderId, p_user_id: userId });
+}
+
+function pedidoFromDatabase(row: any) {
+  if (!row) return null;
+  return {
+    ...row,
+    id: row.id_pedido,
+    user_id: row.usuario_id,
+    status: row.estado_pedido,
+    payment_method: row.metodo_pago,
+    payment_status: row.estado_pago,
+    paypal_order_id: row.id_orden_paypal,
+    payment_currency: row.moneda_pago,
+    payment_amount: row.monto_pago,
+    payment_exchange_rate: row.tasa_cambio_pago,
+    payment_reference: row.referencia_pago,
+  };
 }
 
 function isUuid(value: string) {

@@ -17,55 +17,54 @@
   }
 
   (async () => {
-    const bundleColumns = [
-      "id",
-      "name",
-      "description",
-      "category",
-      "image_url",
-      "price",
-      "stock",
-      "starts_at",
-      "ends_at",
-      "bundle_items(quantity,products(id,name,price,stock,is_published,status,image_url))"
-    ].join(",");
-    const result = await db
-      .from("bundles")
-      .select(bundleColumns)
-      .eq("is_published", true)
-      .eq("status", "active")
-      .order("created_at", { ascending: false });
+    const result = await db.from("vista_paquetes_catalogo").select("*")
+      .eq("estado_paquete", "disponible").order("fecha_creacion", { ascending: false });
 
     if (result.error) {
       host.innerHTML = '<div class="notice">No se pudieron cargar los combos. Ejecuta la migración de combos y revisa las políticas RLS.</div>';
       return;
     }
 
+    const bundles = result.data || [];
+    const bundleIds = bundles.map((row) => row.id_paquete);
+    const detailResult = bundleIds.length
+      ? await db.from("detalle_paquetes").select("id_paquete,id_producto,cantidad").in("id_paquete", bundleIds)
+      : { data: [], error: null };
+    if (detailResult.error) throw detailResult.error;
+    const productIds = [...new Set((detailResult.data || []).map((row) => row.id_producto))];
+    const productResult = productIds.length
+      ? await db.from("vista_productos_catalogo").select("*").in("id_producto", productIds)
+      : { data: [], error: null };
+    if (productResult.error) throw productResult.error;
+    const productsById = new Map((productResult.data || []).map((row) => {
+      const product = window.DP.productFromDatabase(row);
+      return [product.id, product];
+    }));
+    const detailsByBundle = new Map();
+    for (const row of detailResult.data || []) {
+      const detail = { quantity: Number(row.cantidad), products: productsById.get(row.id_producto) };
+      if (!detailsByBundle.has(row.id_paquete)) detailsByBundle.set(row.id_paquete, []);
+      detailsByBundle.get(row.id_paquete).push(detail);
+    }
     const now = Date.now();
-    const combos = (result.data || []).map((bundle) => {
-      const entries = bundle.bundle_items || [];
-      const available = entries.length
-        ? Math.min(
-            Number(bundle.stock),
-            ...entries.map((entry) => {
-              const product = entry.products;
-              const isAvailable = product?.is_published && product.status === "active";
-              return isAvailable
-                ? Math.floor(Number(product.stock) / Number(entry.quantity))
-                : 0;
-            })
-          )
-        : 0;
-      const original = entries.reduce((sum, entry) => {
-        return sum + Number(entry.products?.price || 0) * Number(entry.quantity);
-      }, 0);
-
-      return {
-        ...bundle,
-        available,
-        original,
-        saving: Math.max(0, original - Number(bundle.price))
+    const combos = bundles.map((row) => {
+      const bundle = {
+        id: row.id_paquete, name: row.nombre_paquete, description: row.descripcion,
+        category: row.nombre_categoria, image_url: row.imagen_principal, price: Number(row.precio),
+        starts_at: row.fecha_inicio, ends_at: row.fecha_fin,
+        bundle_items: detailsByBundle.get(row.id_paquete) || []
       };
+      const entries = bundle.bundle_items;
+      const available = entries.length ? Math.min(...entries.map((entry) => {
+        const product = entry.products;
+        return product?.is_published && product.status === "active"
+          ? Math.floor(Number(product.stock) / entry.quantity) : 0;
+      })) : 0;
+      const original = entries.reduce((sum, entry) => {
+        const product = entry.products;
+        return sum + Number(product?.compare_at_price || product?.price || 0) * entry.quantity;
+      }, 0);
+      return { ...bundle, available, original, saving: Math.max(0, original - bundle.price) };
     }).filter((bundle) => {
       const started = !bundle.starts_at || new Date(bundle.starts_at).getTime() <= now;
       const notExpired = !bundle.ends_at || new Date(bundle.ends_at).getTime() > now;

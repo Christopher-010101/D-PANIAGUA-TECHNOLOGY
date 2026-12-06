@@ -26,34 +26,20 @@
           <form id="contactForm" class="panel">
             <h2>Envíanos un mensaje
             </h2>
+            <p id="contactIdentity" class="small" aria-live="polite">Comprobando tu sesión…</p>
             <div class="field">
-              <label>Nombre
-              </label>
-<input name="name" required minlength="2" maxlength="100">
+              <label for="contactName">Nombre</label>
+              <input id="contactName" name="nombre" type="text" autocomplete="name" readonly required>
             </div>
             <div class="field">
-              <label>Correo electrónico
-              </label>
-<input name="email" type="email" required>
+              <label for="contactEmail">Correo</label>
+              <input id="contactEmail" name="correo" type="email" autocomplete="email" readonly required>
             </div>
             <div class="field">
-              <label>Teléfono
-              </label>
-<input name="phone" type="tel" maxlength="30">
+              <label for="contactMessage">Mensaje</label>
+              <textarea id="contactMessage" name="descripcion" required minlength="10" maxlength="3000"></textarea>
             </div>
-            <div class="field">
-              <label>Asunto
-              </label>
-<input name="subject" required maxlength="150">
-            </div>
-            <div class="field">
-              <label>Mensaje
-              </label>
-<textarea name="message" required minlength="10" maxlength="3000"></textarea>
-            </div>
-<button class="primary">Enviar mensaje</button>
-            <p class="small" data-demo-note>El formulario necesita Supabase configurado para guardar mensajes.
-            </p>
+            <button class="primary" type="submit">Enviar mensaje</button>
           </form>
           <div class="contact-info">
             <div class="contact-item">

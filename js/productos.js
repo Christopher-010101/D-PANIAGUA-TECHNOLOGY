@@ -11,30 +11,17 @@
   });
 
   if (window.DP.db) {
-    let query = window.DP.db
-      .from("products")
-      .select("*,categories!inner(slug,name)")
-      .eq("is_published", true);
-
-    if (category !== "ofertas") {
-      query = query.eq("categories.slug", category);
-    } else {
-      query = query.not("compare_at_price", "is", null);
-    }
-
+    let query = window.DP.db.from("vista_productos_catalogo")
+      .select("*").eq("esta_publicado", true).eq("estado_producto", "active");
+    if (category === "ofertas") query = query.not("precio_referencia", "is", null);
     const { data, error } = await query;
     if (error) {
       host.innerHTML = '<div class="notice">No se pudieron cargar los productos desde Supabase. Intenta actualizar la página.</div>';
       return;
     }
 
-    products = (data || [])
-      .filter((product) => !product.status || product.status === "active")
-      .map((product) => ({
-        ...product,
-        image: product.image_url,
-        category_slug: product.categories?.slug
-      }));
+    products = (data || []).map(window.DP.productFromDatabase)
+      .filter((product) => category === "ofertas" || product.category_slug === category);
   }
 
   const search = document.querySelector("#productSearch");

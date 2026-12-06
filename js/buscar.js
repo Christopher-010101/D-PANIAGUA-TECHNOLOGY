@@ -19,10 +19,11 @@
 
   if (window.DP.db) {
     const { data, error } = await window.DP.db
-      .from("products")
-      .select("*,categories(name,slug)")
-      .eq("is_published", true)
-      .order("name", { ascending: true });
+      .from("vista_productos_catalogo")
+      .select("*")
+      .eq("esta_publicado", true)
+      .eq("estado_producto", "active")
+      .order("nombre_producto", { ascending: true });
 
     if (error) {
       if (searchNotice) {
@@ -33,14 +34,7 @@
       return;
     }
 
-    products = (data || [])
-      .filter((product) => !product.status || product.status === "active")
-      .map((product) => ({
-        ...product,
-        image: product.image_url,
-        category: product.categories?.name || "",
-        category_slug: product.categories?.slug || "",
-      }));
+    products = (data || []).map(window.DP.productFromDatabase);
 
     demoNote?.classList.add("hidden");
   } else {
@@ -49,8 +43,8 @@
 
   const categories = new Map();
   products.forEach((product) => {
-    const slug = product.category_slug || product.categories?.slug;
-    const name = product.category || product.categories?.name || slug;
+    const slug = product.category_slug;
+    const name = product.category || slug;
     if (slug && name) categories.set(slug, name);
   });
 

@@ -5,9 +5,10 @@
   let products = window.DP.demoProducts || [];
   if (window.DP.db) {
     const { data, error } = await window.DP.db
-      .from("products")
-      .select("*,categories(name,slug)")
-      .eq("is_published", true)
+      .from("vista_productos_catalogo")
+      .select("*")
+      .eq("esta_publicado", true)
+      .eq("estado_producto", "active")
       .limit(8);
 
     if (error) {
@@ -15,14 +16,7 @@
       return;
     }
 
-    products = (data || [])
-      .filter((product) => !product.status || product.status === "active")
-      .map((product) => ({
-        ...product,
-        image: product.image_url,
-        category: product.categories?.name,
-        category_slug: product.categories?.slug
-      }));
+    products = (data || []).map(window.DP.productFromDatabase);
   }
 
   host.innerHTML = products.length

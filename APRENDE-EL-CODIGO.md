@@ -66,30 +66,27 @@ Nunca pongas claves secretas o `service_role` en el navegador.
 Archivo: `admin/productos.html` contiene el formulario.
 Archivo: `js/admin.js`, función `productsPage()`, carga categorías y registra los datos.
 
-Al guardar se envía un objeto a `products` con:
-- `name`: nombre.
-- `brand`: marca.
-- `category_id`: ID de la categoría seleccionada.
-- `price`: precio actual.
-- `compare_at_price`: precio anterior opcional.
-- `stock`: unidades disponibles.
-- `image_url`: enlace directo a la fotografía.
-- `features`: características como arreglo de texto.
-- `description`: descripción.
-- `is_published`: si aparece en la tienda.
+Al guardar se envía un objeto a `productos` con:
+- `nombre_producto`, `id_marca` y `id_categoria`: nombre y referencias de los catálogos.
+- `precio`, `precio_referencia`: precio actual y precio de comparación opcional.
+- `imagen_principal`, `caracteristicas`, `descripcion`, `etiqueta_oferta`.
+- `estado_producto` y `esta_publicado`: disponibilidad y publicación.
+
+El formulario de producto no cambia existencias. El inventario se registra aparte en `historial_inventario`.
 
 ## 5. Agregar un producto desde el panel
 
-1. Inicia sesión con un usuario cuyo `profiles.role` sea `admin`.
+1. Inicia sesión con una cuenta activa con rol `administrador` o `empleado` en `usuarios.id_rol`.
 2. Abre Administración → Productos.
-3. Escribe el nombre y la marca.
+3. Escribe el nombre y elige una marca del catálogo; también puedes crear una marca nueva.
 4. Escoge una categoría de la lista.
-5. Escribe precio, precio anterior si aplica y stock inicial.
+5. Escribe el precio y el descuento si aplica.
 6. Pega el enlace directo de la imagen en `URL de imagen`.
 7. Escribe características separadas por comas, por ejemplo: `128 GB, 8 GB RAM, AMOLED`.
 8. Escribe una descripción.
 9. Deja marcada la casilla de publicar si quieres que se vea en la tienda.
-10. Pulsa Guardar producto.
+10. Pulsa Guardar producto; comienza con existencia cero.
+11. En la fila del producto, pulsa **Inventario** y registra una entrada con el motivo.
 
 ### ¿Cómo conseguir el enlace de una imagen?
 
@@ -103,31 +100,31 @@ Al guardar se envía un objeto a `products` con:
 ## 6. Qué ocurre después de guardar
 
 1. JavaScript valida el formulario.
-2. `db.from("products").insert(v)` envía el registro a Supabase.
+2. `db.from("productos").insert(v)` envía el registro a Supabase.
 3. PostgreSQL valida campos, claves foráneas y restricciones.
 4. RLS decide si el usuario administrador puede insertar.
-5. La página de categoría consulta productos publicados y muestra la imagen de `image_url`.
+5. El catálogo consulta `vista_productos_catalogo` y muestra la existencia calculada.
 
 ## 7. El stock
 
-El stock inicial se introduce en el formulario. Al registrar un pedido contra entrega, la función SQL `create_order_and_decrease_stock` comprueba existencias y las reduce de forma transaccional. No reduzcas el stock desde el navegador: las ventas simultáneas deben validarse en la base de datos.
+La existencia no se guarda en `productos`. `registrar_movimiento_inventario` registra entradas, salidas y ajustes con su motivo y las existencias antes/después. El checkout crea un movimiento de salida en la misma transacción que registra y reserva el pedido; una cancelación crea el movimiento de devolución correspondiente.
 
 ## 8. Ruta de estudio en cinco lecciones
 
 1. HTML: identifica `form`, `input`, `select`, `button`, `id` y `name`.
 2. CSS: localiza `.product-card`, `.admin-main` y las reglas `@media`.
 3. JavaScript: estudia `productsPage()`, `FormData`, `Number()` y `db.from(...).insert(...)`.
-4. SQL: estudia `categories`, `products`, `orders`, `order_items` y `reviews`.
+4. SQL: estudia `categorias`, `productos`, `pedidos`, `detalle_pedidos`, `resenas` e `historial_inventario`.
 5. Seguridad: estudia `policies.sql`, RLS, `auth.uid()` y la Edge Function.
 
 ## 9. Ejercicio para practicar
 
 Registra un producto de prueba:
 - Nombre: Mi celular de prueba
-- Marca: Marca de prueba
+- Marca: selecciona una marca existente o añade una
 - Categoría: Celulares
 - Precio: 5000
-- Stock: 3
+- Existencia: registra 3 unidades desde el botón **Inventario**
 - Imagen: una URL pública de una imagen que tengas derecho a utilizar
 - Características: 128 GB, 6 GB RAM
 - Publicado: sí

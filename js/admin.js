@@ -76,6 +76,18 @@
     }
     return rows;
   }
+  const productFromDb = (row) => window.DP.productFromDatabase(row);
+  const addressFromDb = (value) => {
+    const address = value || {};
+    return {
+      full_name: address.nombre_completo ?? address.full_name ?? "", phone: address.telefono ?? address.phone ?? "",
+      email: address.correo ?? address.email ?? "", province: address.provincia ?? address.province ?? "",
+      municipality: address.municipio ?? address.municipality ?? "", sector: address.sector ?? "",
+      street: address.calle ?? address.street ?? "", house_number: address.numero_casa ?? address.house_number ?? "",
+      reference: address.referencia ?? address.reference ?? "", instructions: address.instrucciones ?? address.instructions ?? "",
+    };
+  };
+  const orderFromDb = (row) => ({ ...row, id: row.id_pedido, user_id: row.usuario_id, status: row.estado_pedido, payment_status: row.estado_pago, payment_method: row.metodo_pago, delivery_address: addressFromDb(row.direccion_entrega), inventory_released: row.inventario_repuesto, created_at: row.fecha_creacion });
 
   async function boot() {
     const notice = $("#adminNotice");
@@ -83,32 +95,42 @@
     const auth = await db.auth.getUser();
     const user = auth.data && auth.data.user;
     if (auth.error || !user) { location.href = "../login.html?next=" + encodeURIComponent(location.pathname.replace(/^\//, "")); return; }
-    const profileResult = await db.from("profiles").select("role,is_active").eq("id", user.id).single();
-    if (profileResult.error || !profileResult.data || profileResult.data.role !== "admin" || profileResult.data.is_active === false) {
+    const profileResult = await db.from("usuarios").select("id_rol,esta_activo").eq("id_usuario", user.id).single();
+    let roleName = "";
+    if (profileResult.data?.id_rol) {
+      const roleResult = await db.from("roles").select("nombre_rol").eq("id_rol", profileResult.data.id_rol).single();
+      roleName = roleResult.data?.nombre_rol || "";
+    }
+    if (profileResult.error || !profileResult.data || !["administrador", "empleado"].includes(roleName) || profileResult.data.esta_activo === false) {
       if (notice) notice.textContent = "Acceso denegado: se requiere una cuenta administradora activa.";
       return;
     }
     document.querySelectorAll("[data-admin-content]").forEach((node) => node.classList.remove("hidden"));
     if (notice) notice.classList.add("hidden");
     const page = document.body.dataset.adminPage;
-    const tasks = { dashboard: dashboardPage, products: productsPage, orders: ordersPage, users: usersPage, reviews: reviewsPage, bundles: bundlesPage };
+    if (roleName === "empleado" && ["users"].includes(page)) {
+      if (notice) { notice.classList.remove("hidden"); notice.textContent = "Esta sección requiere un rol de administrador."; }
+      document.querySelectorAll("[data-admin-content]").forEach((node) => node.classList.add("hidden"));
+      return;
+    }
+    const tasks = { dashboard: dashboardPage, products: productsPage, orders: ordersPage, users: usersPage, reviews: reviewsPage, bundles: bundlesPage, messages: messagesPage };
     if (tasks[page]) await tasks[page]();
   }
 
   async function dashboardPage() {
-    const [orders, products, profiles, bundles, reviews, activityOrders, activityProducts, activityProfiles, inventory, history] = await Promise.all([
-      allRows(() => db.from("orders").select("id,user_id,total,status,payment_status,created_at").order("created_at", { ascending: false })),
-      allRows(() => db.from("products").select("id,name,stock,is_published,created_at").order("created_at", { ascending: false })),
-      allRows(() => db.from("profiles").select("id,full_name,created_at").order("created_at", { ascending: false })),
-      allRows(() => db.from("bundles").select("id,name,is_published,status")),
-      db.from("reviews").select("id", { count: "exact", head: true }),
-      allRows(() => db.from("orders").select("id,total,status,payment_status,created_at").order("created_at", { ascending: false }).limit(6)),
-      allRows(() => db.from("products").select("id,name,created_at").order("created_at", { ascending: false }).limit(6)),
-      allRows(() => db.from("profiles").select("id,full_name,created_at").order("created_at", { ascending: false }).limit(6)),
-      allRows(() => db.from("inventory_history").select("id,product_id,old_stock,new_stock,created_at,products(name)").order("created_at", { ascending: false }).limit(6)),
-      allRows(() => db.from("order_history").select("id,order_id,change_type,created_at").order("created_at", { ascending: false }).limit(6))
+    const [orderRows, productRows, profileRows, bundleRows, reviews, detailRows, inventory, history] = await Promise.all([
+      allRows(() => db.from("pedidos").select("id_pedido,usuario_id,total,estado_pedido,estado_pago,fecha_creacion").order("fecha_creacion", { ascending: false })),
+      allRows(() => db.from("vista_productos_catalogo").select("*").order("fecha_creacion", { ascending: false })),
+      allRows(() => db.from("usuarios").select("id_usuario,fecha_creacion").order("fecha_creacion", { ascending: false })),
+      allRows(() => db.from("vista_paquetes_catalogo").select("id_paquete,estado_paquete")),
+      db.from("resenas").select("id_resena", { count: "exact", head: true }),
+      allRows(() => db.from("detalle_pedidos").select("id_pedido,id_producto,id_paquete,cantidad")),
+      allRows(() => db.from("historial_inventario").select("id_movimiento,id_producto,existencia_anterior,existencia_resultante,fecha_movimiento,productos(nombre_producto)").order("fecha_movimiento", { ascending: false }).limit(6)),
+      allRows(() => db.from("historial_pedidos").select("id_historial_pedido,id_pedido,tipo_cambio,fecha_cambio").order("fecha_cambio", { ascending: false }).limit(6))
     ]);
     if (reviews.error) throw reviews.error;
+    const orders = orderRows.map(orderFromDb), products = productRows.map(productFromDb), profiles = profileRows;
+    const bundles = bundleRows, activityOrders = orders.slice(0, 6), activityProducts = products.slice(0, 6), activityProfiles = profiles.slice(0, 6);
     const now = new Date();
     const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -125,7 +147,7 @@
     $("#stat-low-stock").textContent = products.filter((p) => p.stock > 0 && p.stock <= 5).length;
     $("#stat-out-stock").textContent = products.filter((p) => p.stock <= 0).length;
     $("#stat-users").textContent = profiles.length;
-    $("#stat-bundles").textContent = bundles.filter((b) => b.is_published && b.status === "active").length;
+    $("#stat-bundles").textContent = bundles.filter((b) => b.estado_paquete === "disponible").length;
     $("#stat-reviews").textContent = reviews.count == null ? "—" : reviews.count;
     const currentIncome = sum(paid.filter((o) => new Date(o.created_at) >= startMonth));
     const previousIncome = sum(paid.filter((o) => {
@@ -154,13 +176,20 @@
     }
     renderBars($("#monthlyChart"), monthly);
 
-    const itemRows = await allRows(() => db.from("order_items").select("quantity,product_id,bundle_id,products(name,categories(name)),bundles(name,category),orders!inner(status,payment_status)"));
+    const [namedProducts, namedBundles] = await Promise.all([
+      allRows(() => db.from("vista_productos_catalogo").select("id_producto,nombre_producto,nombre_categoria")),
+      allRows(() => db.from("vista_paquetes_catalogo").select("id_paquete,nombre_paquete,nombre_categoria"))
+    ]);
+    const productNames = new Map(namedProducts.map((p) => [p.id_producto, { name: p.nombre_producto, category: p.nombre_categoria }]));
+    const bundleNames = new Map(namedBundles.map((b) => [b.id_paquete, { name: b.nombre_paquete, category: b.nombre_categoria }]));
+    const orderById = new Map(orders.map((o) => [o.id, o]));
     const sold = new Map();
     const categorySales = new Map();
-    itemRows.filter((it) => it.orders && it.orders.status !== "cancelled" && it.orders.payment_status === "confirmed").forEach((it) => {
-      const name = it.products && it.products.name || it.bundles && it.bundles.name || "Artículo";
+    detailRows.filter((it) => { const order = orderById.get(it.id_pedido); return order && order.status !== "cancelled" && order.payment_status === "confirmed"; }).forEach((it) => {
+      const product = productNames.get(it.id_producto), bundle = bundleNames.get(it.id_paquete);
+      const name = product?.name || bundle?.name || "Artículo";
       sold.set(name, (sold.get(name) || 0) + Number(it.quantity || 0));
-      const category = it.products && it.products.categories && it.products.categories.name || it.bundles && it.bundles.category || "Sin categoría";
+      const category = product?.category || bundle?.category || "Sin categoría";
       categorySales.set(category, (categorySales.get(category) || 0) + Number(it.quantity || 0));
     });
     const top = Array.from(sold.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -170,10 +199,10 @@
 
     const events = [];
     activityOrders.forEach((x) => events.push({ at: x.created_at, text: "Pedido " + x.id.slice(0, 8) + " · " + (statuses[x.status] || x.status) }));
-    activityProfiles.forEach((x) => events.push({ at: x.created_at, text: "Nuevo usuario · " + (x.full_name || "Cliente") }));
+    activityProfiles.forEach((x) => events.push({ at: x.fecha_creacion, text: "Nueva cuenta registrada" }));
     activityProducts.forEach((x) => events.push({ at: x.created_at, text: "Producto agregado · " + x.name }));
-    inventory.forEach((x) => events.push({ at: x.created_at, text: "Inventario · " + (x.products && x.products.name || "Producto") + " (" + x.old_stock + " → " + x.new_stock + ")" }));
-    history.forEach((x) => events.push({ at: x.created_at, text: "Cambio administrativo · pedido " + x.order_id.slice(0, 8) }));
+    inventory.forEach((x) => events.push({ at: x.fecha_movimiento, text: "Inventario · " + (x.productos && x.productos.nombre_producto || "Producto") + " (" + x.existencia_anterior + " → " + x.existencia_resultante + ")" }));
+    history.forEach((x) => events.push({ at: x.fecha_cambio, text: "Cambio administrativo · pedido " + x.id_pedido.slice(0, 8) }));
     events.sort((a, b) => new Date(b.at) - new Date(a.at));
     $("#recentActivity").innerHTML = events.length ? events.slice(0, 12).map((x) => '<div class="admin-list-row"><span>' + esc(x.text) + '</span><time>' + esc(dateText(x.at)) + '</time></div>').join("") : '<p class="muted">No hay actividad registrada.</p>';
   }
@@ -185,12 +214,31 @@
 
   async function productsPage() {
     const host = $("#adminTable"), categorySelect = $("#productCategory"), editForm = $("#productEditForm"), dialog = $("#productEditor");
-    const categoryResult = await db.from("categories").select("id,name").order("name");
+    const inventoryDialog = $("#inventoryEditor"), inventoryForm = $("#inventoryForm");
+    const brandSelects = Array.from(document.querySelectorAll("[data-brand-select]"));
+    const categoryResult = await db.from("categorias").select("id_categoria,nombre_categoria").order("nombre_categoria");
     if (categoryResult.error) throw categoryResult.error;
-    const categories = categoryResult.data || [];
+    const categories = (categoryResult.data || []).map((c) => ({ id: c.id_categoria, name: c.nombre_categoria }));
     const categoryOptions = '<option value="">Selecciona categoría</option>' + categories.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join("");
     categorySelect.innerHTML = categoryOptions;
     editForm.elements.category_id.innerHTML = categoryOptions;
+    let brands = [];
+    async function loadBrands() {
+      const result = await db.from("marcas").select("id_marca,nombre_marca").order("nombre_marca");
+      if (result.error) throw result.error;
+      brands = (result.data || []).map((b) => ({ id: b.id_marca, name: b.nombre_marca }));
+      const options = '<option value="">Sin marca</option>' + brands.map((b) => '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>').join("") + '<option value="__new">＋ Añadir marca…</option>';
+      brandSelects.forEach((select) => { const selected = select.value; select.innerHTML = options; select.value = selected; });
+    }
+    await loadBrands();
+    brandSelects.forEach((select) => select.addEventListener("change", async () => {
+      if (select.value !== "__new") return;
+      const name = prompt("Nombre de la nueva marca:");
+      if (!name || !name.trim()) { select.value = ""; return; }
+      const created = await db.from("marcas").insert({ nombre_marca: name.trim() }).select("id_marca").single();
+      if (created.error) { select.value = ""; toast("No se pudo crear la marca: " + created.error.message); return; }
+      await loadBrands(); select.value = created.data.id_marca;
+    }));
     const create = $("#productCreate");
     function updateOfferPreview(form) {
       const preview = form.querySelector("[data-offer-preview]");
@@ -210,7 +258,8 @@
       updateOfferPreview(form);
     });
     async function load() {
-      const products = await allRows(() => db.from("products").select("*").order("created_at", { ascending: false }));
+      const productRows = await allRows(() => db.from("vista_productos_catalogo").select("*").order("fecha_creacion", { ascending: false }));
+      const products = productRows.map(productFromDb);
       const query = ($("#productSearch").value || "").trim().toLowerCase();
       const shown = products.filter((p) => (p.name + " " + (p.brand || "")).toLowerCase().includes(query));
       host.innerHTML = shown.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Inventario</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + shown.map((p) => {
@@ -246,6 +295,7 @@
             <td>
               <div class="table-actions">
                 <button class="btn-outline btn-small" data-edit="${esc(p.id)}">Editar</button>
+                <button class="btn-outline btn-small" data-inventory="${esc(p.id)}">Inventario</button>
                 <button class="btn-outline btn-small danger" data-delete="${esc(p.id)}">Eliminar</button>
               </div>
             </td>
@@ -256,11 +306,10 @@
         const p = products.find((x) => x.id === button.dataset.edit);
         editForm.reset();
         editForm.elements.id.value = p.id;
-        ["name", "brand", "category_id", "stock", "image_url", "offer_label", "description", "status"].forEach((key) => { editForm.elements[key].value = p[key] == null ? "" : p[key]; });
+        ["name", "brand_id", "category_id", "image_url", "offer_label", "description", "status"].forEach((key) => { editForm.elements[key].value = p[key] == null ? "" : p[key]; });
         const offerFields = getOfferFormValues(p);
         editForm.elements.base_price.value = offerFields.basePrice;
         editForm.elements.discount_percent.value = offerFields.discountPercent;
-        editForm.elements.image_urls.value = (p.image_urls || []).join("\n");
         editForm.elements.features_text.value = (p.features || []).join("\n");
         editForm.elements.is_published.checked = !!p.is_published;
         updateOfferPreview(editForm);
@@ -269,9 +318,18 @@
       host.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", async () => {
         const p = products.find((x) => x.id === button.dataset.delete);
         if (!confirm('¿Eliminar "' + p.name + '"? Si ya aparece en pedidos, la base de datos lo conservará para proteger el historial.')) return;
-        const result = await db.from("products").delete().eq("id", p.id);
+        const result = await db.from("productos").delete().eq("id_producto", p.id);
         if (result.error) { toast("No se pudo eliminar: " + result.error.message); return; }
         toast("Producto eliminado."); await load();
+      }));
+      host.querySelectorAll("[data-inventory]").forEach((button) => button.addEventListener("click", () => {
+        const product = products.find((item) => item.id === button.dataset.inventory);
+        if (!product) return;
+        inventoryForm.reset();
+        inventoryForm.elements.product_id.value = product.id;
+        $("#inventoryProductName").textContent = product.name;
+        $("#inventoryCurrent").textContent = String(product.stock);
+        inventoryDialog.showModal();
       }));
     }
     const productPayload = (form) => {
@@ -279,20 +337,17 @@
       const offer = calculateOfferPricing(fd.get("base_price"), fd.get("discount_percent"));
       const url = String(fd.get("image_url") || "").trim();
       try { if (new URL(url).protocol !== "https:") throw new Error(); } catch (_) { throw new Error("Usa una URL segura de imagen que comience por https://."); }
-      const extra = String(fd.get("image_urls") || "").split(/\n/).map((x) => x.trim()).filter(Boolean);
-      if (extra.some((x) => { try { return new URL(x).protocol !== "https:"; } catch (_) { return true; } })) throw new Error("Cada imagen adicional debe ser una URL HTTPS válida.");
       const payload = {
-        name: String(fd.get("name") || "").trim(), brand: String(fd.get("brand") || "").trim() || null,
-        category_id: String(fd.get("category_id") || ""), price: offer.price,
-        compare_at_price: offer.compare_at_price, stock: Number(fd.get("stock")),
-        image_url: url, image_urls: extra, offer_label: String(fd.get("offer_label") || "").trim() || null,
-        description: String(fd.get("description") || "").trim(),
-        features: String(fd.get("features_text") || "").split(/\n|,/).map((x) => x.trim()).filter(Boolean),
-        status: String(fd.get("status") || "active"), is_published: fd.get("is_published") === "on"
+        nombre_producto: String(fd.get("name") || "").trim(), id_marca: String(fd.get("brand_id") || "") || null,
+        id_categoria: String(fd.get("category_id") || ""), precio: offer.price,
+        precio_referencia: offer.compare_at_price, imagen_principal: url, etiqueta_oferta: String(fd.get("offer_label") || "").trim() || null,
+        descripcion: String(fd.get("description") || "").trim(),
+        caracteristicas: String(fd.get("features_text") || "").split(/\n|,/).map((x) => x.trim()).filter(Boolean),
+        estado_producto: String(fd.get("status") || "active"), esta_publicado: fd.get("is_published") === "on"
       };
-      if (!payload.name || !payload.category_id || !payload.description || !Number.isFinite(payload.price) || payload.price < 0 ||
-        !Number.isInteger(payload.stock) || payload.stock < 0 || (payload.compare_at_price != null && payload.compare_at_price < payload.price)) {
-        throw new Error("Revisa nombre, categoría, descripción, precios e inventario.");
+      if (!payload.nombre_producto || !payload.id_categoria || !payload.descripcion || !Number.isFinite(payload.precio) || payload.precio < 0 ||
+        (payload.precio_referencia != null && payload.precio_referencia < payload.precio)) {
+        throw new Error("Revisa nombre, categoría, descripción y precios.");
       }
       return payload;
     };
@@ -300,43 +355,72 @@
       event.preventDefault();
       try {
         const button = create.querySelector('[type="submit"]'); button.disabled = true;
-        const result = await db.from("products").insert(productPayload(create));
+        const result = await db.from("productos").insert(productPayload(create));
         button.disabled = false;
         if (result.error) throw result.error;
         create.reset(); create.elements.is_published.checked = true; create.elements.status.value = "active"; updateOfferPreview(create);
-        toast("Producto creado correctamente."); await load();
+        toast("Producto creado con existencia inicial en cero. Registra entradas desde Inventario."); await load();
       } catch (error) { toast("No se pudo guardar: " + error.message); }
     });
     editForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
         const payload = productPayload(editForm), id = editForm.elements.id.value;
-        const result = await db.from("products").update(Object.assign(payload, { updated_at: new Date().toISOString() })).eq("id", id);
+        const result = await db.from("productos").update(Object.assign(payload, { fecha_actualizacion: new Date().toISOString() })).eq("id_producto", id);
         if (result.error) throw result.error;
         dialog.close(); toast("Producto actualizado."); await load();
       } catch (error) { toast("No se pudo guardar: " + error.message); }
     });
     dialog.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => dialog.close()));
+    inventoryDialog.querySelectorAll("[data-close-inventory]").forEach((button) => button.addEventListener("click", () => inventoryDialog.close()));
+    inventoryForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = inventoryForm.querySelector('[type="submit"]');
+      button.disabled = true;
+      const result = await db.rpc("registrar_movimiento_inventario", {
+        p_id_producto: inventoryForm.elements.product_id.value,
+        p_tipo_movimiento: inventoryForm.elements.tipo_movimiento.value,
+        p_cantidad: Number(inventoryForm.elements.cantidad.value),
+        p_motivo_movimiento: inventoryForm.elements.motivo_movimiento.value.trim(),
+      });
+      button.disabled = false;
+      if (result.error) { toast("No se pudo registrar el movimiento: " + result.error.message); return; }
+      inventoryDialog.close();
+      toast("Movimiento guardado. Existencia actual: " + result.data + ".");
+      await load();
+    });
     $("#productSearch").addEventListener("input", load);
     await load();
   }
 
   async function ordersPage() {
     const host = $("#adminTable"), dialog = $("#orderEditor");
-    let orders = [], profiles = [], items = [], selectable = [];
+    let orders = [], items = [], selectable = [];
     async function load() {
-      [orders, profiles, items] = await Promise.all([
-        allRows(() => db.from("orders").select("*").order("created_at", { ascending: false })),
-        allRows(() => db.from("profiles").select("id,full_name,phone")),
-        allRows(() => db.from("order_items").select("id,order_id,product_id,bundle_id,quantity,unit_price,components,products(name),bundles(name)"))
+      const [orderRows, detailRows] = await Promise.all([
+        allRows(() => db.from("pedidos").select("*").order("fecha_creacion", { ascending: false })),
+        allRows(() => db.from("detalle_pedidos").select("id_detalle_pedido,id_pedido,id_producto,id_paquete,cantidad,precio_unitario"))
       ]);
+      orders = orderRows.map(orderFromDb);
+      const [productNames, bundleNames] = await Promise.all([
+        allRows(() => db.from("vista_productos_catalogo").select("id_producto,nombre_producto")),
+        allRows(() => db.from("vista_paquetes_catalogo").select("id_paquete,nombre_paquete"))
+      ]);
+      const namesByProduct = new Map(productNames.map((p) => [p.id_producto, p.nombre_producto]));
+      const namesByBundle = new Map(bundleNames.map((b) => [b.id_paquete, b.nombre_paquete]));
+      items = detailRows.map((row) => ({
+        id: row.id_detalle_pedido, order_id: row.id_pedido, product_id: row.id_producto, bundle_id: row.id_paquete,
+        quantity: row.cantidad, unit_price: row.precio_unitario,
+        products: row.id_producto ? { name: namesByProduct.get(row.id_producto) } : null,
+        bundles: row.id_paquete ? { name: namesByBundle.get(row.id_paquete) } : null,
+      }));
       const userResult = await db.functions.invoke("admin-users", { body: { action: "list" } });
       const users = userResult.error ? [] : (userResult.data && userResult.data.users || []);
       const userMap = new Map(users.map((u) => [u.id, u]));
-      const productResult = await allRows(() => db.from("products").select("id,name,price,is_published,status").order("name"));
-      const bundleResult = await allRows(() => db.from("bundles").select("id,name,price,is_published,status").order("name"));
-      selectable = productResult.filter((p) => p.is_published && p.status === "active").map((p) => ({ key: "p:" + p.id, label: p.name, price: p.price }))
-        .concat(bundleResult.filter((b) => b.is_published && b.status === "active").map((b) => ({ key: "b:" + b.id, label: b.name + " (combo)", price: b.price })));
+      const productResult = await allRows(() => db.from("vista_productos_catalogo").select("*").order("nombre_producto"));
+      const bundleResult = await allRows(() => db.from("vista_paquetes_catalogo").select("*").order("nombre_paquete"));
+      selectable = productResult.map(productFromDb).filter((p) => p.is_published && p.status === "active").map((p) => ({ key: "p:" + p.id, label: p.name, price: p.price }))
+        .concat(bundleResult.filter((b) => b.estado_paquete === "disponible").map((b) => ({ key: "b:" + b.id_paquete, label: b.nombre_paquete + " (combo)", price: b.precio })));
       render(userMap);
     }
     function render(userMap) {
@@ -345,9 +429,9 @@
       const from = $("#orderFrom").value ? new Date($("#orderFrom").value + "T00:00:00").getTime() : -Infinity;
       const to = $("#orderTo").value ? new Date($("#orderTo").value + "T23:59:59").getTime() : Infinity;
       const shown = orders.filter((o) => {
-        const profile = profiles.find((p) => p.id === o.user_id) || {}, user = userMap.get(o.user_id) || {};
+        const user = userMap.get(o.user_id) || {};
         const address = o.delivery_address || {};
-        const query = [o.id, address.full_name, address.phone, profile.full_name, profile.phone, user.email].join(" ").toLowerCase();
+        const query = [o.id, address.full_name, address.phone, user.full_name, user.phone, user.email].join(" ").toLowerCase();
         const time = new Date(o.created_at).getTime();
         return (!search || query.includes(search)) && (!state || o.status === state) && (!paymentState || o.payment_status === paymentState) && time >= from && time <= to;
       });
@@ -368,7 +452,7 @@
             </thead>
             <tbody>
               ${shown.map((o) => {
-        const p = profiles.find((x) => x.id === o.user_id) || {}, u = userMap.get(o.user_id) || {};
+        const u = userMap.get(o.user_id) || {};
         const address = o.delivery_address || {};
         const lines = items.filter((x) => x.order_id === o.id);
         const purchasedItems = lines.map((item) => {
@@ -390,8 +474,8 @@
               <small class="table-sub">${esc(dateText(o.created_at))}</small>
             </td>
             <td>
-              ${esc(address.full_name || p.full_name || "Cliente")}
-              <small class="table-sub">${esc(address.phone || p.phone || u.email || "Sin teléfono")}</small>
+              ${esc(address.full_name || u.full_name || "Cliente")}
+              <small class="table-sub">${esc(address.phone || u.phone || u.email || "Sin teléfono")}</small>
             </td>
             <td>${purchasedItems}</td>
             <td>
@@ -523,17 +607,19 @@
       lines.querySelectorAll("select,input").forEach((n) => n.addEventListener("change", changed));
       $("#addOrderLine", dialog).addEventListener("click", () => { lines.insertAdjacentHTML("beforeend", itemRow("", 1, true)); lines.lastElementChild.querySelectorAll("select,input,button").forEach((n) => n.addEventListener(n.tagName === "BUTTON" ? "click" : "change", n.tagName === "BUTTON" ? () => { n.closest(".order-line-row").remove(); changed(); } : changed)); changed(); });
       lines.querySelectorAll("[data-remove-line]").forEach((b) => b.addEventListener("click", () => { b.closest(".order-line-row").remove(); changed(); }));
-      const history = await db.from("order_history").select("change_type,changes,created_at,changed_by").eq("order_id", order.id).order("created_at", { ascending: false });
+      const history = await db.from("historial_pedidos").select("tipo_cambio,cambios,fecha_cambio,usuario_id").eq("id_pedido", order.id).order("fecha_cambio", { ascending: false });
       $("#orderHistory", dialog).innerHTML = history.error ? '<span class="muted">No se pudo consultar el historial.</span>' :
         (history.data || []).length ? history.data.map((h) => {
-          const actor = profiles.find((p) => p.id === h.changed_by);
-          return '<div class="admin-list-row"><span>' + esc(h.change_type.replace("_", " ")) + ' · ' + esc(actor && actor.full_name || (h.changed_by ? h.changed_by.slice(0, 8) : "Sistema")) + '<small class="table-sub">' + esc(JSON.stringify(h.changes)) + '</small></span><time>' + esc(dateText(h.created_at)) + '</time></div>';
+          return '<div class="admin-list-row"><span>' + esc(h.tipo_cambio.replace("_", " ")) + ' · ' + esc(h.usuario_id ? h.usuario_id.slice(0, 8) : "Sistema") + '<small class="table-sub">' + esc(JSON.stringify(h.cambios)) + '</small></span><time>' + esc(dateText(h.fecha_cambio)) + '</time></div>';
         }).join("") : '<span class="muted">Sin cambios registrados.</span>';
       $("#orderEditForm", dialog).addEventListener("submit", async (event) => {
         event.preventDefault();
-        const form = event.currentTarget, fd = new FormData(form), addressFields = ["full_name", "phone", "email", "province", "municipality", "sector", "street", "house_number", "reference", "instructions"];
-        const addressValue = {}; addressFields.forEach((key) => { addressValue[key] = String(fd.get(key) || "").trim(); });
-        if (addressFields.slice(0, 9).some((key) => !addressValue[key])) { toast("Completa todos los campos obligatorios de la dirección."); return; }
+        const form = event.currentTarget, fd = new FormData(form), addressFields = {
+          full_name: "nombre_completo", phone: "telefono", email: "correo", province: "provincia", municipality: "municipio",
+          sector: "sector", street: "calle", house_number: "numero_casa", reference: "referencia", instructions: "instrucciones"
+        };
+        const addressValue = {}; Object.entries(addressFields).forEach(([formKey, dbKey]) => { addressValue[dbKey] = String(fd.get(formKey) || "").trim(); });
+        if (Object.values(addressValue).slice(0, 9).some((value) => !value)) { toast("Completa todos los campos obligatorios de la dirección."); return; }
         const args = { p_order_id: order.id, p_status: fd.get("status"), p_delivery_address: addressValue, p_payment_method: fd.get("payment_method"), p_payment_status: fd.get("payment_status"), p_items: null };
         if (lines.dataset.changed === "true") {
           args.p_items = Array.from(lines.querySelectorAll(".order-line-row")).map((row) => {
@@ -598,7 +684,7 @@
                   <td>${money(user.purchase_total)}</td>
                   <td>
                     ${statusBadge(user.is_active ? "active" : "inactive", { active: "Activo", inactive: "Desactivado" })}
-                    <small class="table-sub">${user.role === "admin" ? "Administrador" : "Cliente"}</small>
+                    <small class="table-sub">${user.role === "administrador" ? "Administrador" : user.role === "empleado" ? "Empleado" : "Cliente"}</small>
                   </td>
                   <td><button class="btn-outline btn-small" data-user="${esc(user.id)}">Ver / editar</button></td>
                 </tr>
@@ -632,8 +718,9 @@
             <label class="field">
               <span>Rol</span>
               <select name="role">
-                <option value="customer" ${user.role === "customer" ? "selected" : ""}>Cliente</option>
-                <option value="admin" ${user.role === "admin" ? "selected" : ""}>Administrador</option>
+                <option value="cliente" ${user.role === "cliente" ? "selected" : ""}>Cliente</option>
+                <option value="empleado" ${user.role === "empleado" ? "selected" : ""}>Empleado</option>
+                <option value="administrador" ${user.role === "administrador" ? "selected" : ""}>Administrador</option>
               </select>
             </label>
             <label class="check-field">
@@ -654,16 +741,16 @@
       historySection.className = "field-wide";
       historySection.innerHTML = '<h3>Historial de compras</h3><div id="userOrders" class="admin-list">Cargando pedidos…</div>';
       $("#userEditForm", dialog).querySelector(".admin-form-grid").append(historySection);
-      db.from("orders").select("id,created_at,total,status,payment_status").eq("user_id", user.id).order("created_at", { ascending: false }).then((orderResult) => {
+      db.from("pedidos").select("id_pedido,fecha_creacion,total,estado_pedido,estado_pago").eq("usuario_id", user.id).order("fecha_creacion", { ascending: false }).then((orderResult) => {
         const list = $("#userOrders", dialog);
         if (orderResult.error) { list.textContent = "No se pudo consultar el historial de compras."; return; }
         list.innerHTML = (orderResult.data || []).length ? orderResult.data.map((order) => `
           <div class="admin-list-row">
             <span>
-              Pedido #${esc(order.id.slice(0, 8))} · ${esc(statuses[order.status] || order.status)}
-              <small class="table-sub">Pago: ${esc(payStatuses[order.payment_status] || "Pendiente")}</small>
+              Pedido #${esc(order.id_pedido.slice(0, 8))} · ${esc(statuses[order.estado_pedido] || order.estado_pedido)}
+              <small class="table-sub">Pago: ${esc(payStatuses[order.estado_pago] || "Pendiente")}</small>
             </span>
-            <time>${esc(dateText(order.created_at))}<br>${esc(money(order.total))}</time>
+            <time>${esc(dateText(order.fecha_creacion))}<br>${esc(money(order.total))}</time>
           </div>
         `).join("") : '<span class="muted">Este usuario aún no tiene pedidos.</span>';
       });
@@ -681,156 +768,152 @@
 
   async function bundlesPage() {
     const form = $("#bundleForm"), host = $("#adminTable"), itemHost = $("#bundleItemsEditor");
-    let products = [], bundles = [];
-    products = await allRows(() => db.from("products").select("id,name,price,stock,is_published").order("name"));
+    const categoryResult = await db.from("categorias").select("id_categoria,nombre_categoria").order("nombre_categoria");
+    if (categoryResult.error) throw categoryResult.error;
+    form.elements.category_id.innerHTML = '<option value="">Selecciona categoría</option>' + (categoryResult.data || []).map((item) =>
+      '<option value="' + esc(item.id_categoria) + '">' + esc(item.nombre_categoria) + '</option>').join("");
+    const productRows = await allRows(() => db.from("vista_productos_catalogo").select("*").order("nombre_producto"));
+    const allProducts = productRows.map(productFromDb);
+    const products = allProducts.filter((item) => item.is_published && item.status === "active");
+    let bundles = [];
     function itemEditorRow(productId, quantity) {
-      const options = products.map((product) => `
-        <option value="${esc(product.id)}" ${product.id === productId ? "selected" : ""}>
-          ${esc(product.name)} · ${money(product.price)} · stock ${product.stock}
-        </option>
-      `).join("");
-
-      return `
-        <div class="bundle-item-row">
-          <select data-bundle-product required>
-            <option value="">Producto</option>
-            ${options}
-          </select>
-          <input data-bundle-quantity type="number" min="1" step="1" value="${Number(quantity || 1)}" required>
-          <button type="button" class="btn-outline btn-small danger" data-remove-bundle-item>
-            Quitar
-          </button>
-        </div>
-      `;
+      const options = products.map((product) =>
+        '<option value="' + esc(product.id) + '" ' + (product.id === productId ? "selected" : "") + '>' +
+        esc(product.name) + ' · ' + money(product.price) + ' · existencia ' + product.stock + '</option>'
+      ).join("");
+      return '<div class="bundle-item-row"><select data-bundle-product required><option value="">Producto</option>' + options +
+        '</select><input data-bundle-quantity type="number" min="1" step="1" value="' + Number(quantity || 1) +
+        '" required><button type="button" class="btn-outline btn-small danger" data-remove-bundle-item>Quitar</button></div>';
     }
     function addItem(productId, quantity) {
       itemHost.insertAdjacentHTML("beforeend", itemEditorRow(productId || "", quantity || 1));
-      itemHost.lastElementChild.querySelector("[data-remove-bundle-item]").onclick = (e) => e.currentTarget.closest(".bundle-item-row").remove();
+      itemHost.lastElementChild.querySelector("[data-remove-bundle-item]").onclick = (event) => event.currentTarget.closest(".bundle-item-row").remove();
     }
     function resetForm() {
-      form.reset(); form.elements.id.value = ""; form.elements.stock.value = "0"; form.elements.is_published.checked = false;
-      form.elements.status.value = "inactive"; itemHost.innerHTML = ""; $("#bundleFormTitle").textContent = "Crear combo"; addItem();
+      form.reset(); form.elements.id.value = ""; form.elements.status.value = "no_disponible";
+      itemHost.innerHTML = ""; $("#bundleFormTitle").textContent = "Crear combo"; addItem();
     }
     async function load() {
-      bundles = await allRows(() => db.from("bundles").select("*,bundle_items(id,product_id,quantity,products(name,price,stock))").order("created_at", { ascending: false }));
-      const q = ($("#bundleSearch").value || "").trim().toLowerCase();
-      const shown = bundles.filter((b) => b.name.toLowerCase().includes(q));
-      host.innerHTML = shown.length ? `
-        <div class="table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Combo</th>
-                <th>Incluye</th>
-                <th>Precio original</th>
-                <th>Precio combo</th>
-                <th>Ahorro</th>
-                <th>Stock / estado</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${shown.map((b) => {
-        const original = (b.bundle_items || []).reduce((n, i) => n + Number(i.products && i.products.price || 0) * i.quantity, 0);
-        const saving = Math.max(0, original - Number(b.price));
-        const included = (b.bundle_items || []).map((item) => {
-          return `${esc(item.products?.name || "Producto")} × ${item.quantity}`;
-        }).join("<br>");
-        const available = (b.bundle_items || []).length
-          ? Math.min(
-              Number(b.stock),
-              ...b.bundle_items.map((item) => {
-                return item.products
-                  ? Math.floor(Number(item.products.stock) / Number(item.quantity))
-                  : 0;
-              })
-            )
-          : 0;
-        const publication = b.status === "sold_out" || available <= 0
-          ? "Agotado"
-          : b.is_published && b.status === "active"
-            ? "Publicado"
-            : b.status === "inactive"
-              ? "Inactivo"
-              : "Borrador";
-
-        return `
-          <tr>
-            <td>
-              <strong>${esc(b.name)}</strong>
-              <small class="table-sub">${esc(b.category)}</small>
-            </td>
-            <td>${included}</td>
-            <td>${money(original)}</td>
-            <td>${money(b.price)}</td>
-            <td>
-              ${money(saving)}
-              ${original > 0 ? `<small class="table-sub">${Math.round(saving / original * 100)}%</small>` : ""}
-            </td>
-            <td>${available} · ${publication}</td>
-            <td>
-              <div class="table-actions">
-                <button class="btn-outline btn-small" data-edit-bundle="${esc(b.id)}">Editar</button>
-                <button class="btn-outline btn-small danger" data-delete-bundle="${esc(b.id)}">Eliminar</button>
-              </div>
-            </td>
-          </tr>
-        `;
-              }).join("")}
-            </tbody>
-          </table>
-        </div>
-      ` : '<div class="empty">No hay combos guardados.</div>';
-      host.querySelectorAll("[data-edit-bundle]").forEach((b) => b.onclick = () => {
-        const bundle = bundles.find((x) => x.id === b.dataset.editBundle);
+      const [packageRows, detailRows] = await Promise.all([
+        allRows(() => db.from("vista_paquetes_catalogo").select("*").order("fecha_creacion", { ascending: false })),
+        allRows(() => db.from("detalle_paquetes").select("id_paquete,id_producto,cantidad"))
+      ]);
+      const productsById = new Map(allProducts.map((product) => [product.id, product]));
+      const details = new Map();
+      detailRows.forEach((item) => {
+        if (!details.has(item.id_paquete)) details.set(item.id_paquete, []);
+        details.get(item.id_paquete).push({
+          product_id: item.id_producto, quantity: Number(item.cantidad), products: productsById.get(item.id_producto) || null
+        });
+      });
+      bundles = packageRows.map((item) => ({
+        id: item.id_paquete, name: item.nombre_paquete, description: item.descripcion, category: item.nombre_categoria,
+        category_id: item.id_categoria, price: Number(item.precio), image_url: item.imagen_principal,
+        starts_at: item.fecha_inicio, ends_at: item.fecha_fin, status: item.estado_paquete,
+        available: Number(item.unidades_disponibles), bundle_items: details.get(item.id_paquete) || []
+      }));
+      const query = ($("#bundleSearch").value || "").trim().toLowerCase();
+      const shown = bundles.filter((bundle) => bundle.name.toLowerCase().includes(query));
+      host.innerHTML = shown.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Combo</th><th>Incluye</th><th>Precio original</th><th>Precio combo</th><th>Ahorro</th><th>Disponibilidad</th><th></th></tr></thead><tbody>' +
+        shown.map((bundle) => {
+          const original = bundle.bundle_items.reduce((sum, item) => sum +
+            Number(item.products && (item.products.compare_at_price || item.products.price) || 0) * item.quantity, 0);
+          const saving = Math.max(0, original - bundle.price);
+          const included = bundle.bundle_items.map((item) => esc(item.products?.name || "Producto") + " × " + item.quantity).join("<br>");
+          const state = bundle.status === "disponible" && bundle.available > 0 ? "Disponible" :
+            bundle.status === "descontinuado" ? "Descontinuado" : "No disponible";
+          return '<tr><td><strong>' + esc(bundle.name) + '</strong><small class="table-sub">' + esc(bundle.category) +
+            '</small></td><td>' + included + '</td><td>' + money(original) + '</td><td>' + money(bundle.price) +
+            '</td><td>' + money(saving) + (original > 0 ? '<small class="table-sub">' + Math.round(saving / original * 100) + '%</small>' : '') +
+            '</td><td>' + bundle.available + ' · ' + state + '</td><td><div class="table-actions">' +
+            '<button class="btn-outline btn-small" data-edit-bundle="' + esc(bundle.id) + '">Editar</button>' +
+            '<button class="btn-outline btn-small danger" data-delete-bundle="' + esc(bundle.id) + '">Eliminar</button></div></td></tr>';
+        }).join("") + '</tbody></table></div>' : '<div class="empty">No hay paquetes guardados.</div>';
+      host.querySelectorAll("[data-edit-bundle]").forEach((button) => button.onclick = () => {
+        const bundle = bundles.find((item) => item.id === button.dataset.editBundle);
         form.reset(); form.elements.id.value = bundle.id;
-        ["name", "category", "description", "price", "stock", "image_url", "status"].forEach((key) => { form.elements[key].value = bundle[key] == null ? "" : bundle[key]; });
-        form.elements.is_published.checked = !!bundle.is_published;
+        form.elements.name.value = bundle.name; form.elements.category_id.value = bundle.category_id;
+        form.elements.description.value = bundle.description || ""; form.elements.price.value = bundle.price;
+        form.elements.image_url.value = bundle.image_url || ""; form.elements.status.value = bundle.status;
         form.elements.starts_at.value = bundle.starts_at ? new Date(bundle.starts_at).toISOString().slice(0, 16) : "";
         form.elements.ends_at.value = bundle.ends_at ? new Date(bundle.ends_at).toISOString().slice(0, 16) : "";
-        itemHost.innerHTML = ""; (bundle.bundle_items || []).forEach((i) => addItem(i.product_id, i.quantity));
+        itemHost.innerHTML = ""; bundle.bundle_items.forEach((item) => addItem(item.product_id, item.quantity));
         $("#bundleFormTitle").textContent = "Editar combo"; form.scrollIntoView({ behavior: "smooth", block: "start" });
       });
-      host.querySelectorAll("[data-delete-bundle]").forEach((b) => b.onclick = async () => {
-        const bundle = bundles.find((x) => x.id === b.dataset.deleteBundle);
-        if (!confirm('¿Eliminar "' + bundle.name + '"? Si ya aparece en pedidos, desactívalo para conservar su historial.')) return;
+      host.querySelectorAll("[data-delete-bundle]").forEach((button) => button.onclick = async () => {
+        const bundle = bundles.find((item) => item.id === button.dataset.deleteBundle);
+        if (!confirm('¿Eliminar "' + bundle.name + '"? Si aparece en pedidos, márcalo como descontinuado para conservar el historial.')) return;
         const deleted = await db.rpc("admin_delete_bundle", { p_bundle_id: bundle.id });
         if (deleted.error) { toast("No se pudo eliminar: " + deleted.error.message); return; }
-        toast("Combo eliminado."); await load();
+        toast("Paquete eliminado."); await load();
       });
     }
     $("#addBundleItem").onclick = () => addItem();
     $("#resetBundleForm").onclick = resetForm;
-    $("#bundleSearch").addEventListener("input", () => load().catch((e) => toast(e.message)));
+    $("#bundleSearch").addEventListener("input", () => load().catch((error) => toast(error.message)));
     form.onsubmit = async (event) => {
       event.preventDefault();
-      const fd = new FormData(form), price = Number(fd.get("price")), stock = Number(fd.get("stock"));
-      const items = Array.from(itemHost.querySelectorAll(".bundle-item-row")).map((row) => ({ product_id: row.querySelector("[data-bundle-product]").value, quantity: Number(row.querySelector("[data-bundle-quantity]").value) }));
-      if (!items.length || items.some((x) => !x.product_id || !Number.isInteger(x.quantity) || x.quantity < 1) || new Set(items.map((x) => x.product_id)).size !== items.length) { toast("Agrega productos válidos sin repetirlos."); return; }
-      if (!Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) { toast("Revisa el precio y la cantidad disponible."); return; }
+      const fd = new FormData(form), price = Number(fd.get("price"));
+      const items = Array.from(itemHost.querySelectorAll(".bundle-item-row")).map((row) => ({
+        id_producto: row.querySelector("[data-bundle-product]").value,
+        cantidad: Number(row.querySelector("[data-bundle-quantity]").value)
+      }));
+      if (!items.length || items.some((item) => !item.id_producto || !Number.isInteger(item.cantidad) || item.cantidad < 1) ||
+        new Set(items.map((item) => item.id_producto)).size !== items.length) {
+        toast("Agrega productos válidos sin repetirlos."); return;
+      }
+      if (!Number.isFinite(price) || price < 0) { toast("Revisa el precio."); return; }
       const image = String(fd.get("image_url") || "").trim();
       if (image) { try { if (new URL(image).protocol !== "https:") throw new Error(); } catch (_) { toast("La imagen debe ser una URL HTTPS."); return; } }
       const payload = {
-        id: String(fd.get("id") || "") || null, name: String(fd.get("name") || "").trim(),
-        category: String(fd.get("category") || ""), description: String(fd.get("description") || "").trim(),
-        price, stock, image_url: image || null,
-        starts_at: fd.get("starts_at") ? new Date(fd.get("starts_at")).toISOString() : null,
-        ends_at: fd.get("ends_at") ? new Date(fd.get("ends_at")).toISOString() : null,
-        status: String(fd.get("status") || "inactive"), is_published: fd.get("is_published") === "on"
+        id_paquete: String(fd.get("id") || "") || null, nombre_paquete: String(fd.get("name") || "").trim(),
+        id_categoria: String(fd.get("category_id") || ""), descripcion: String(fd.get("description") || "").trim(),
+        precio: price, imagen_principal: image || null,
+        fecha_inicio: fd.get("starts_at") ? new Date(fd.get("starts_at")).toISOString() : null,
+        fecha_fin: fd.get("ends_at") ? new Date(fd.get("ends_at")).toISOString() : null,
+        estado_paquete: String(fd.get("status") || "no_disponible")
       };
-      if (payload.ends_at && payload.starts_at && new Date(payload.ends_at) <= new Date(payload.starts_at)) { toast("La fecha final debe ser posterior a la inicial."); return; }
+      if (payload.fecha_fin && payload.fecha_inicio && new Date(payload.fecha_fin) <= new Date(payload.fecha_inicio)) {
+        toast("La fecha final debe ser posterior a la inicial."); return;
+      }
       const saved = await db.rpc("admin_save_bundle", { p_bundle: payload, p_items: items });
-      if (saved.error) { toast("No se pudo guardar el combo: " + saved.error.message); return; }
-      toast("Combo guardado. El descuento se calcula automáticamente."); resetForm(); await load();
+      if (saved.error) { toast("No se pudo guardar el paquete: " + saved.error.message); return; }
+      toast("Paquete guardado. La disponibilidad depende de los productos incluidos."); resetForm(); await load();
     };
-    $("#bundleSearch").value = "";
-    resetForm(); await load();
+    $("#bundleSearch").value = ""; resetForm(); await load();
+  }
+
+  async function messagesPage() {
+    const host = $("#adminTable");
+    async function load() {
+      const result = await db.functions.invoke("admin-users", { body: { action: "list_contact_messages" } });
+      if (result.error || result.data?.error) {
+        host.innerHTML = '<div class="notice">No se pudieron cargar los mensajes: ' + esc(await getEdgeFunctionErrorMessage(result)) + '</div>';
+        return;
+      }
+      const messages = result.data?.messages || [];
+      host.innerHTML = messages.length ? '<div class="table-wrap"><table class="admin-table"><thead><tr><th>Remitente</th><th>Mensaje</th><th>Estado</th><th>Enviado</th><th>Respuesta</th><th></th></tr></thead><tbody>' +
+        messages.map((message) => {
+          const next = message.estado_mensaje === "nuevo" ? "leido" : message.estado_mensaje === "leido" ? "resuelto" : "nuevo";
+          const label = next === "leido" ? "Marcar leído" : next === "resuelto" ? "Resolver" : "Reabrir";
+          const state = message.estado_mensaje === "resuelto" ? "Resuelto" : message.estado_mensaje === "leido" ? "Leído" : "Nuevo";
+          return '<tr><td><strong>' + esc(message.nombre_autor) + '</strong><small class="table-sub">' + esc(message.correo_autor) + '</small></td><td>' + esc(message.descripcion) +
+            '</td><td>' + state + '</td><td>' + esc(dateText(message.fecha_envio)) + '</td><td>' + esc(dateText(message.fecha_respuesta)) + '</td><td><button class="btn-outline btn-small" data-message="' + esc(message.id_mensaje) + '" data-state="' + next + '">' + label + '</button></td></tr>';
+        }).join("") + '</tbody></table></div>' : '<div class="empty">No hay mensajes recibidos.</div>';
+      host.querySelectorAll("[data-message]").forEach((button) => button.addEventListener("click", async () => {
+        button.disabled = true;
+        const saved = await db.functions.invoke("admin-users", { body: { action: "set_contact_message_state", messageId: button.dataset.message, status: button.dataset.state } });
+        if (saved.error || saved.data?.error) { button.disabled = false; toast("No se pudo actualizar el mensaje: " + (saved.data?.error || await getEdgeFunctionErrorMessage(saved))); return; }
+        toast("Estado del mensaje actualizado."); await load();
+      }));
+    }
+    await load();
   }
 
   async function reviewsPage() {
     const host = $("#adminTable");
     async function load() {
-      const result = await db.from("reviews").select("id,display_name,rating,body,is_visible,created_at,products(name)").order("created_at", { ascending: false });
+      const result = await db.rpc("listar_resenas_administracion");
       if (result.error) throw result.error;
       host.innerHTML = (result.data || []).length ? `
         <div class="table-wrap">
@@ -848,17 +931,17 @@
             <tbody>
               ${(result.data || []).map((review) => `
                 <tr>
-                  <td>${esc(review.display_name)}</td>
-                  <td>${esc(review.products?.name || "Reseña general")}</td>
-                  <td>${review.rating}/5</td>
-                  <td>${esc(review.body)}</td>
-                  <td>${review.is_visible ? "Visible" : "Pendiente"}</td>
+                  <td>${esc(review.nombre_autor)}</td>
+                  <td>${esc(review.nombre_producto || "Reseña general")}</td>
+                  <td>${review.calificacion}/5</td>
+                  <td>${esc(review.comentario)}</td>
+                  <td>${review.esta_visible ? "Visible" : "Pendiente"}</td>
                   <td>
                     <div class="table-actions">
-                      <button class="btn-outline btn-small" data-review="${esc(review.id)}" data-visible="${review.is_visible}">
-                        ${review.is_visible ? "Ocultar" : "Publicar"}
+                      <button class="btn-outline btn-small" data-review="${esc(review.id_resena)}" data-visible="${review.esta_visible}">
+                        ${review.esta_visible ? "Ocultar" : "Publicar"}
                       </button>
-                      <button class="btn-outline btn-small danger" data-review-delete="${esc(review.id)}">
+                      <button class="btn-outline btn-small danger" data-review-delete="${esc(review.id_resena)}">
                         Eliminar
                       </button>
                     </div>
@@ -870,13 +953,13 @@
         </div>
       ` : '<div class="empty">No hay reseñas.</div>';
       host.querySelectorAll("[data-review]").forEach((b) => b.onclick = async () => {
-        const saved = await db.from("reviews").update({ is_visible: b.dataset.visible !== "true" }).eq("id", b.dataset.review);
+        const saved = await db.from("resenas").update({ esta_visible: b.dataset.visible !== "true" }).eq("id_resena", b.dataset.review);
         if (saved.error) { toast("No se pudo actualizar: " + saved.error.message); return; }
         toast("Estado de la reseña actualizado."); await load();
       });
       host.querySelectorAll("[data-review-delete]").forEach((b) => b.onclick = async () => {
         if (!confirm("¿Eliminar esta reseña?")) return;
-        const deleted = await db.from("reviews").delete().eq("id", b.dataset.review);
+        const deleted = await db.from("resenas").delete().eq("id_resena", b.dataset.reviewDelete);
         if (deleted.error) { toast("No se pudo eliminar: " + deleted.error.message); return; }
         toast("Reseña eliminada."); await load();
       });

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mensajes de contacto | Administración</title><link rel="stylesheet" href="../css/global.css"><link rel="stylesheet" href="../css/admin.css"></head>
+  <body data-admin-page="messages">
+    <div class="admin-shell">
+      <aside class="admin-side"><img src="../assets/img/logo.svg" alt="D'Paniagua Technology" class="admin-logo">
+        <nav><a href="dashboard.html">▦ Dashboard</a><a href="productos.html">▣ Productos</a><a href="pedidos.html">▤ Pedidos</a><a href="usuarios.html">♙ Usuarios</a><a href="resenas.html">☆ Reseñas</a><a href="mensajes.html">✉ Mensajes</a><a href="combos.html">✦ Ofertas y combos</a><a href="../index.html">↗ Ver tienda</a><a href="#" id="logoutBtn">Cerrar sesión</a></nav>
+      </aside>
+      <main class="admin-main">
+        <div id="adminNotice" class="notice">Verificando permisos…</div>
+        <div data-admin-content class="hidden">
+          <header class="admin-heading"><div><span class="eyebrow">D'Paniagua · Administración</span><h1>Mensajes de contacto</h1><p class="muted">Los datos del remitente se consultan desde su cuenta.</p></div></header>
+          <section class="panel admin-content"><div id="adminTable"></div></section>
+        </div>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../js/supabase.js"></script><script src="../js/catalogo-demo.js"></script><script src="../js/global.js"></script><script src="../js/carrito.js"></script><script src="../js/autenticacion.js"></script><script src="../js/admin.js"></script>
+  </body>
+</html>

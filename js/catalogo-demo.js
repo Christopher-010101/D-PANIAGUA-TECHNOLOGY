@@ -228,31 +228,26 @@ window.DP.showProductDetails = async (product) => {
   if (!db || !isSavedProduct) {
     reviewHost.innerHTML = '<p class="small">Las reseñas aparecerán cuando el producto esté guardado en Supabase.</p>';
   } else {
-    const result = await db
-      .from("reviews")
-      .select("id,display_name,rating,body,created_at,is_verified")
-      .eq("product_id", product.id)
-      .eq("is_visible", true)
-      .order("created_at", { ascending: false });
+    const result = await db.rpc("listar_resenas_publicas", { p_id_producto: product.id });
 
     if (result.error) {
       reviewHost.textContent = "No se pudieron cargar las reseñas. Verifica la conexión con Supabase.";
     } else {
       const reviews = result.data || [];
       const average = reviews.length
-        ? reviews.reduce((sum, review) => sum + Number(review.rating), 0) / reviews.length
+        ? reviews.reduce((sum, review) => sum + Number(review.calificacion), 0) / reviews.length
         : 0;
       const stars = reviews.length
         ? "★".repeat(Math.round(average)) + "☆".repeat(5 - Math.round(average))
         : "☆☆☆☆☆";
       const reviewCards = reviews.map((review) => `
         <article class="review-card">
-          <b>${esc(review.display_name)}</b>
-          <span class="stars">${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)}</span>
-          <p>${esc(review.body)}</p>
+          <b>${esc(review.nombre_autor)}</b>
+          <span class="stars">${"★".repeat(review.calificacion)}${"☆".repeat(5 - review.calificacion)}</span>
+          <p>${esc(review.comentario)}</p>
           <small>
-            ${new Date(review.created_at).toLocaleDateString("es-DO")}
-            ${review.is_verified ? " · Compra verificada" : ""}
+            ${new Date(review.fecha_publicacion).toLocaleDateString("es-DO")}
+            ${review.compra_verificada ? " · Compra verificada" : ""}
           </small>
         </article>
       `).join("");
@@ -298,27 +293,16 @@ window.DP.showProductDetails = async (product) => {
       return;
     }
 
-    const { data: profile, error: profileError } = await db
-      .from("profiles")
-      .select("full_name")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (profileError) {
-      window.DP.toast("No se pudo consultar tu perfil: " + profileError.message);
-      return;
-    }
-
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      const { error } = await db.from("reviews").insert({
-        user_id: user.id,
-        product_id: product.id,
-        display_name: profile?.full_name || user.email?.split("@")[0] || "Cliente",
-        rating,
-        body,
-        is_visible: true,
-        is_verified: false
+      const { error } = await db.from("resenas").insert({
+        usuario_id: user.id,
+        id_producto: product.id,
+        calificacion: rating,
+        comentario: body,
+        esta_visible: true,
+        compra_verificada: false
       });
 
       if (error) {

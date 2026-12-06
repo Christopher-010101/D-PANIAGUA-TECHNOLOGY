@@ -1,176 +1,174 @@
-# Modelo relacional — D'Paniagua Technology
+# Modelo relacional final
 
-Este diagrama resume el esquema base (`database/schema.sql`) y las tablas y
-columnas agregadas por las migraciones de reseñas, comercio y PayPal. Para crear
-una base desde cero, sigue el orden indicado en `README.md` y aplica también
-`database/migracion_paypal.sql` si vas a habilitar PayPal.
+El siguiente esquema corresponde a `database/migracion_esquema_espanol.sql`. Los datos de identidad que administra Supabase permanecen en `auth.users`; el esquema público guarda solo las referencias y datos de negocio.
 
 ```mermaid
 erDiagram
-    AUTH_USERS ||--o| PROFILES : "perfil"
-    PROFILES ||--o{ ORDERS : "realiza"
-    PROFILES ||--o{ REVIEWS : "escribe"
-    PROFILES ||--o{ ORDER_HISTORY : "cambia"
-    PROFILES ||--o{ INVENTORY_HISTORY : "cambia"
-    CATEGORIES ||--o{ PRODUCTS : "clasifica"
-    PRODUCTS ||--o{ BUNDLE_ITEMS : "forma parte"
-    BUNDLES ||--o{ BUNDLE_ITEMS : "incluye"
-    ORDERS ||--o{ ORDER_ITEMS : "contiene"
-    PRODUCTS o|--o{ ORDER_ITEMS : "se vende individualmente"
-    BUNDLES o|--o{ ORDER_ITEMS : "se vende como combo"
-    PRODUCTS o|--o{ REVIEWS : "recibe"
-    ORDERS ||--o{ ORDER_HISTORY : "registra cambios"
-    PRODUCTS o|--o{ INVENTORY_HISTORY : "registra cambios"
+    AUTH_USERS ||--|| USUARIOS : "identidad"
+    ROLES ||--o{ USUARIOS : "asigna"
+    USUARIOS ||--o{ PEDIDOS : "realiza"
+    USUARIOS ||--o{ RESENAS : "escribe"
+    USUARIOS ||--o{ MENSAJES_CONTACTO : "envía"
+    USUARIOS o|--o{ HISTORIAL_PEDIDOS : "actúa"
+    USUARIOS o|--o{ HISTORIAL_INVENTARIO : "registra"
+    CATEGORIAS ||--o{ PRODUCTOS : "clasifica"
+    CATEGORIAS ||--o{ PAQUETES : "clasifica"
+    MARCAS o|--o{ PRODUCTOS : "identifica"
+    PRODUCTOS ||--o{ IMAGENES_PRODUCTOS : "tiene"
+    PRODUCTOS ||--o{ HISTORIAL_INVENTARIO : "movimientos"
+    PAQUETES ||--|{ DETALLE_PAQUETES : "incluye"
+    PRODUCTOS ||--o{ DETALLE_PAQUETES : "compone"
+    PEDIDOS ||--|{ DETALLE_PEDIDOS : "contiene"
+    PRODUCTOS o|--o{ DETALLE_PEDIDOS : "se vende"
+    PAQUETES o|--o{ DETALLE_PEDIDOS : "se vende"
+    DETALLE_PEDIDOS ||--|{ DETALLE_PEDIDO_COMPONENTES : "congela componentes"
+    PRODUCTOS ||--o{ DETALLE_PEDIDO_COMPONENTES : "componente vendido"
+    PRODUCTOS o|--o{ RESENAS : "recibe"
+    PEDIDOS ||--o{ HISTORIAL_PEDIDOS : "cambios"
 
-    PROFILES {
-        uuid id PK,FK
-        text full_name
-        text phone
-        text role
-        boolean is_active
-        timestamptz created_at
-        timestamptz updated_at
+    ROLES {
+        smallint id_rol PK
+        text nombre_rol UK
+        text descripcion
     }
-    CATEGORIES {
-        uuid id PK
-        text name UK
-        text slug UK
-        text description
+    USUARIOS {
+        uuid id_usuario PK,FK
+        smallint id_rol FK
+        text telefono
+        boolean esta_activo
+        timestamptz fecha_creacion
+        timestamptz fecha_actualizacion
     }
-    PRODUCTS {
-        uuid id PK
-        uuid category_id FK
-        text name
-        text brand
-        numeric price
-        numeric compare_at_price
-        integer stock
-        text image_url
-        text_array image_urls
-        text_array features
-        text offer_label
-        text status
-        boolean is_published
+    CATEGORIAS {
+        uuid id_categoria PK
+        text nombre_categoria UK
+        text descripcion
     }
-    BUNDLES {
-        uuid id PK
-        text name
-        numeric price
-        integer stock
-        timestamptz starts_at
-        timestamptz ends_at
-        text status
-        boolean is_published
+    MARCAS {
+        uuid id_marca PK
+        text nombre_marca UK
+        text descripcion
     }
-    BUNDLE_ITEMS {
-        uuid id PK
-        uuid bundle_id FK
-        uuid product_id FK
-        integer quantity
+    PRODUCTOS {
+        uuid id_producto PK
+        uuid id_categoria FK
+        uuid id_marca FK
+        text nombre_producto
+        numeric precio
+        numeric precio_referencia
+        text imagen_principal
+        text_array caracteristicas
+        text estado_producto
+        boolean esta_publicado
     }
-    ORDERS {
-        uuid id PK
-        uuid user_id FK
+    IMAGENES_PRODUCTOS {
+        uuid id_imagen PK
+        uuid id_producto FK
+        text url_imagen
+        smallint orden
+    }
+    HISTORIAL_INVENTARIO {
+        uuid id_movimiento PK
+        bigint secuencia UK
+        uuid id_producto FK
+        text tipo_movimiento
+        integer cantidad
+        integer existencia_anterior
+        integer existencia_resultante
+        text motivo_movimiento
+        uuid usuario_id FK
+        timestamptz fecha_movimiento
+    }
+    PAQUETES {
+        uuid id_paquete PK
+        uuid id_categoria FK
+        text nombre_paquete
+        numeric precio
+        text estado_paquete
+        timestamptz fecha_inicio
+        timestamptz fecha_fin
+    }
+    DETALLE_PAQUETES {
+        uuid id_detalle_paquete PK
+        uuid id_paquete FK
+        uuid id_producto FK
+        integer cantidad
+    }
+    PEDIDOS {
+        uuid id_pedido PK
+        uuid usuario_id FK
         numeric total
         numeric subtotal
-        numeric shipping_cost
-        numeric discount_amount
-        jsonb delivery_address
-        text status
-        text payment_method
-        text payment_status
-        text paypal_order_id UK
-        text payment_reference
-        text payment_currency
-        numeric payment_amount
-        numeric payment_exchange_rate
-        boolean inventory_released
-        timestamptz created_at
+        jsonb direccion_entrega
+        text estado_pedido
+        text metodo_pago
+        text estado_pago
+        text id_orden_paypal UK
+        text referencia_pago
+        boolean inventario_repuesto
     }
-    ORDER_ITEMS {
-        uuid id PK
-        uuid order_id FK
-        uuid product_id FK
-        uuid bundle_id FK
-        integer quantity
-        numeric unit_price
-        numeric list_price
-        jsonb components
+    DETALLE_PEDIDOS {
+        uuid id_detalle_pedido PK
+        uuid id_pedido FK
+        uuid id_producto FK
+        uuid id_paquete FK
+        integer cantidad
+        numeric precio_unitario
+        numeric precio_lista
+        numeric subtotal
     }
-    REVIEWS {
-        uuid id PK
-        uuid user_id FK
-        uuid product_id FK
-        text display_name
-        integer rating
-        text body
-        boolean is_visible
-        boolean is_verified
+    DETALLE_PEDIDO_COMPONENTES {
+        uuid id_componente PK
+        uuid id_detalle_pedido FK
+        uuid id_producto FK
+        integer cantidad
     }
-    ORDER_HISTORY {
-        uuid id PK
-        uuid order_id FK
-        uuid changed_by FK
-        text change_type
-        jsonb changes
-        timestamptz created_at
+    RESENAS {
+        uuid id_resena PK
+        uuid usuario_id FK
+        uuid id_producto FK
+        integer calificacion
+        text comentario
+        boolean esta_visible
+        boolean compra_verificada
     }
-    INVENTORY_HISTORY {
-        uuid id PK
-        uuid product_id FK
-        uuid changed_by FK
-        integer old_stock
-        integer new_stock
-        timestamptz created_at
+    MENSAJES_CONTACTO {
+        uuid id_mensaje PK
+        uuid usuario_id FK
+        text descripcion
+        text estado_mensaje
+        timestamptz fecha_envio
+        timestamptz fecha_respuesta
     }
-    CONTACT_MESSAGES {
-        uuid id PK
-        text name
-        text email
-        text phone
-        text subject
-        text message
-        text status
-        timestamptz created_at
+    HISTORIAL_PEDIDOS {
+        uuid id_historial_pedido PK
+        uuid id_pedido FK
+        uuid usuario_id FK
+        text tipo_cambio
+        jsonb cambios
+        timestamptz fecha_cambio
     }
 ```
 
-## Cómo se organiza
+## Por qué este diseño evita duplicados
 
-- `categories` y `products` separan los datos de categoría de los datos del artículo.
-- `orders` y `order_items` representan compras y sus líneas. Cada línea contiene
-  exactamente un producto o un combo; la base de datos comprueba esta regla.
-- `bundles` y `bundle_items` resuelven la relación muchos-a-muchos entre combos y
-  productos. `quantity` indica cuántas unidades del producto forman el combo.
-- `profiles` extiende la cuenta de Supabase Auth con nombre, teléfono, rol y estado.
-- Las reseñas pueden ser generales (`product_id` nulo) o referirse a un producto.
-- `order_history` e `inventory_history` registran cambios para auditoría.
-- `contact_messages` no depende de una cuenta; permite mensajes de visitantes.
+- `usuarios` se relaciona 1 a 1 con `auth.users` por UUID. El nombre y el correo se obtienen de Auth; no se copian en perfiles, reseñas o mensajes. El teléfono de entrega/perfil sigue siendo un dato distinto.
+- `roles` define `administrador`, `empleado` y `cliente`; cada perfil guarda una clave foránea `id_rol`, no texto libre.
+- `marcas` y `categorias` son catálogos independientes. `productos` y `paquetes` guardan sus claves foráneas, evitando repetir nombres de marca o categoría.
+- Las imágenes adicionales viven en `imagenes_productos`; `productos.imagen_principal` conserva una sola imagen principal. Las antiguas imágenes se trasladan sin perder sus URL.
+- `productos` no guarda stock. `historial_inventario` almacena cada entrada, salida o ajuste con existencia anterior y resultante. `existencia_producto_actual(id_producto)` calcula la existencia vigente desde el último movimiento.
+- `paquetes` no tiene existencia ni una bandera de publicación duplicada. Su único estado de disponibilidad es `estado_paquete`; el número de paquetes disponibles se calcula desde los componentes y el inventario de productos.
+- `detalle_paquetes` es la tabla puente entre productos y paquetes. `detalle_pedidos` conserva cantidad y precio de venta; `subtotal` se genera desde cantidad por precio unitario. `detalle_pedido_componentes` congela la composición histórica de cada línea, para que una futura edición de un paquete no cambie el registro de pedidos anteriores.
+- `direccion_entrega` es una fotografía de la dirección de ese pedido. Es diferente a un perfil de usuario y se conserva para el historial de entrega.
+- Los mensajes anónimos heredados que no se pueden asociar con seguridad a una cuenta quedan en `mensajes_contacto_legados`, con acceso restringido al personal. Los nuevos mensajes solo guardan usuario, descripción, estado y fechas.
 
-## Normalización y datos históricos
+## Relaciones y restricciones clave
 
-Las categorías, productos, combos y líneas se relacionan por claves foráneas y
-tablas puente; las restricciones únicas evitan duplicar una categoría, un
-producto con el mismo nombre dentro de su categoría o una línea repetida de
-producto/combo en un pedido. No encontré duplicación accidental entre esas
-entidades en el esquema SQL.
+- Cada línea de `detalle_pedidos` corresponde a un producto o a un paquete, nunca a ambos; la base de datos lo valida.
+- La reserva de inventario, el pedido y sus líneas se crean en una misma transacción. Cancelar o editar el pedido agrega movimientos compensatorios al historial.
+- RLS limita productos y paquetes internos al personal, pedidos a su propietario o personal, y mensajes a su propietario o personal. Las funciones `registrar_movimiento_inventario`, `create_order_with_inventory` y `admin_update_order` verifican roles en PostgreSQL.
+- `vista_productos_catalogo` y `vista_paquetes_catalogo` presentan nombres relacionados y disponibilidad calculada a la interfaz, sin reintroducir columnas duplicadas.
 
-Hay valores que parecen repetidos pero se guardan como fotografía histórica del
-momento de compra: `orders.total` y los precios de `order_items` conservan lo
-cobrado, mientras que `delivery_address`, `components` y `order_history.changes`
-preservan la dirección y composición aunque el cliente cambie su perfil o el
-administrador edite un combo más adelante. No conviene calcular recibos antiguos
-a partir de los precios actuales del catálogo. `products.image_url` es la imagen
-principal; `image_urls` contiene las imágenes adicionales, y `features` es la
-lista de características mostradas en la ficha. Esas listas se mantienen como
-atributos de presentación: el sitio no las usa como entidades independientes ni
-para relacionarlas con otras filas.
+## Migración
 
-## Claves
-
-- **PK**: clave primaria que identifica una fila.
-- **FK**: clave foránea que enlaza con otra tabla.
-- **UK**: valor único.
-- Las políticas RLS limitan las consultas según el rol y la identidad de Supabase.
-  Las funciones transaccionales del checkout calculan precios y reservan
-  inventario en PostgreSQL.
+Antes de ejecutarla, respalda la base actual. Aplica las migraciones históricas pendientes en el orden del `README.md` y corre `database/migracion_esquema_espanol.sql` exactamente una vez. El archivo usa una transacción; sus precondiciones impiden reejecutarlo sobre un esquema renombrado o parcial. Los pasos de Supabase están documentados en el README.

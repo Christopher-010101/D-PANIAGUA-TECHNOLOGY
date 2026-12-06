@@ -1,21 +1,19 @@
-# Reseñas de producto con publicación inmediata
+# Reseñas
 
-Desde el botón **Detalles** de cada producto, el cliente que haya iniciado sesión puede seleccionar de 1 a 5 estrellas y escribir su comentario. Al enviar, la reseña se guarda vinculada al `product_id` y queda visible inmediatamente; ya no requiere aprobación administrativa.
+Desde el detalle de un producto, un cliente con sesión activa puede elegir de 1 a 5 estrellas y escribir su comentario. La reseña guarda `usuario_id` e `id_producto`; su autor se consulta desde Supabase Auth. Las reseñas de producto se publican al enviarse, mientras que las generales esperan moderación.
 
-## Activación obligatoria en Supabase
+## Activación en Supabase
 
-Si ya habías instalado el proyecto, abre Supabase → SQL Editor, pega y ejecuta el contenido de:
+En una base existente, respalda los datos, aplica las migraciones históricas pendientes y ejecuta una sola vez:
 
-`database/migracion_resenas_publicacion_inmediata.sql`
+`database/migracion_esquema_espanol.sql`
 
-Si estás instalando desde cero, usa `database/schema.sql` y después `database/policies.sql`.
+Si instalas desde cero, sigue el orden completo del `README.md`, incluida la migración final. No ejecutes las migraciones antiguas de reseñas después de esa migración.
 
 ## Reglas
 
 - Solo usuarios autenticados pueden publicar.
-- Cada reseña se vincula al producto abierto en Detalles.
-- Un usuario puede publicar una reseña por producto (índice único).
-- Las reseñas nuevas se muestran inmediatamente.
-- `is_verified` permanece en `false`; no se afirma que sea compra verificada.
-- Las reseñas generales enviadas desde la página general conservan su flujo independiente de moderación.
-- Los productos de demostración locales (`demo-*`) no aceptan reseñas persistentes; publica primero el producto desde el administrador para que tenga un ID real en Supabase.
+- Cada reseña de producto se vincula al producto abierto en Detalles.
+- Un usuario puede publicar una reseña por producto.
+- `compra_verificada` permanece en `false`; no se afirma que la reseña corresponda a una compra.
+- Los artículos de demostración locales no aceptan reseñas persistentes.

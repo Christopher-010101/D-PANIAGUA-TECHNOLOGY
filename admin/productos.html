@@ -8,7 +8,7 @@
     <div class="admin-shell">
       <aside class="admin-side"><img src="../assets/img/logo.svg" alt="D'Paniagua Technology" class="admin-logo">
         <nav>
-  <a href="dashboard.html">▦ Dashboard</a><a class="active" href="productos.html">▣ Productos</a><a href="pedidos.html">▤ Pedidos</a><a href="usuarios.html">♙ Usuarios</a><a href="resenas.html">☆ Reseñas</a><a href="combos.html">✦ Ofertas y combos</a><a href="../index.html">↗ Ver tienda</a><a href="#" id="logoutBtn">Cerrar sesión</a>
+  <a href="dashboard.html">▦ Dashboard</a><a class="active" href="productos.html">▣ Productos</a><a href="pedidos.html">▤ Pedidos</a><a href="usuarios.html">♙ Usuarios</a><a href="resenas.html">☆ Reseñas</a><a href="mensajes.html">✉ Mensajes</a><a href="combos.html">✦ Ofertas y combos</a><a href="../index.html">↗ Ver tienda</a><a href="#" id="logoutBtn">Cerrar sesión</a>
         </nav>
       </aside>
       <main class="admin-main">
@@ -33,7 +33,7 @@
     
               <label class="field"><span>Nombre</span><input name="name" required maxlength="160">
               </label>
-              <label class="field"><span>Marca</span><input name="brand" maxlength="120">
+              <label class="field"><span>Marca</span><select name="brand_id" data-brand-select></select>
               </label>
               <label class="field"><span>Categoría</span><select name="category_id" id="productCategory" required><option value="">Cargando…</option></select>
               </label>
@@ -44,13 +44,7 @@
               <label class="field"><span>Descuento (%)</span><input name="discount_percent" type="number" min="0" max="100" step="any" value="0" placeholder="Ejemplo: 15">
               </label>
               <p class="field-wide small muted" data-offer-preview aria-live="polite">Ingresa un precio base para calcular el precio final.</p>
-              <label class="field"><span>Inventario</span><input name="stock" type="number" min="0" step="1" required>
-              </label>
-
-    
               <label class="field"><span>Imagen principal (URL)</span><input name="image_url" type="url" placeholder="https://…" required>
-              </label>
-              <label class="field"><span>Imágenes adicionales (URLs, separadas por línea)</span><textarea name="image_urls" rows="2"></textarea>
               </label>
               <label class="field"><span>Etiqueta de oferta</span><input name="offer_label" placeholder="Oferta, Nuevo…" maxlength="60">
               </label>
@@ -106,7 +100,7 @@
   
           <label class="field"><span>Nombre</span><input name="name" required maxlength="160">
           </label>
-          <label class="field"><span>Marca</span><input name="brand" maxlength="120">
+          <label class="field"><span>Marca</span><select name="brand_id" data-brand-select></select>
           </label>
           <label class="field"><span>Categoría</span><select name="category_id" required></select>
           </label>
@@ -117,13 +111,7 @@
           <label class="field"><span>Descuento (%)</span><input name="discount_percent" type="number" min="0" max="100" step="any" value="0" placeholder="Ejemplo: 15">
           </label>
           <p class="field-wide small muted" data-offer-preview aria-live="polite">Ingresa un precio base para calcular el precio final.</p>
-          <label class="field"><span>Inventario</span><input name="stock" type="number" min="0" step="1" required>
-          </label>
-
-  
           <label class="field"><span>Imagen principal (URL)</span><input name="image_url" type="url" required>
-          </label>
-          <label class="field"><span>Imágenes adicionales (una URL por línea)</span><textarea name="image_urls" rows="3"></textarea>
           </label>
           <label class="field"><span>Etiqueta de oferta</span><input name="offer_label" maxlength="60">
           </label>
@@ -143,6 +131,19 @@
           </div>
 
         </div>
+      </form>
+    </dialog>
+
+    <dialog id="inventoryEditor" class="admin-dialog">
+      <form id="inventoryForm">
+        <div class="admin-dialog-head"><div><span class="eyebrow">Inventario</span><h2>Registrar movimiento</h2></div><button type="button" class="icon-btn" data-close-inventory aria-label="Cerrar">×</button></div>
+        <input type="hidden" name="product_id">
+        <p id="inventoryProductName" class="muted"></p>
+        <p>Existencia actual: <strong id="inventoryCurrent">0</strong></p>
+        <label class="field"><span>Tipo de movimiento</span><select name="tipo_movimiento" required><option value="entrada">Entrada</option><option value="salida">Salida</option><option value="ajuste">Ajuste a una existencia total</option></select></label>
+        <label class="field"><span>Cantidad / existencia final</span><input name="cantidad" type="number" min="0" step="1" required></label>
+        <label class="field"><span>Motivo</span><input name="motivo_movimiento" minlength="3" maxlength="500" required></label>
+        <div class="dialog-actions"><button type="button" class="btn-outline" data-close-inventory>Cancelar</button><button type="submit" class="primary">Guardar movimiento</button></div>
       </form>
     </dialog>
 

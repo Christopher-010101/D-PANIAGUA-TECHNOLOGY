@@ -22,30 +22,32 @@ Proyecto académico Full Stack con HTML5, CSS3, JavaScript puro, Supabase Auth y
 
 ## 3. Crear tablas y políticas
 
-En Supabase abre **SQL Editor → New query** y ejecuta los archivos que aún no hayas aplicado, en este orden:
+En Supabase abre **SQL Editor → New query** y ejecuta primero las migraciones antiguas que todavía falten, en este orden:
 
 1. `database/schema.sql`
 2. `database/policies.sql`
 3. `database/datos_prueba.sql` (opcional, contiene productos de demostración)
 4. `database/migracion_metodos_pago.sql`
 5. `database/migracion_comercio_admin.sql`
-6. `database/migracion_paypal.sql` (opcional, solo para habilitar PayPal)
+6. `database/migracion_paypal.sql` (necesaria para conservar la integración PayPal)
+7. `database/migracion_esquema_espanol.sql` (migración final; se ejecuta una sola vez)
 
-La última migración agrega combos, dirección de entrega, historial de pedidos e inventario, estados de publicación y operaciones transaccionales de checkout y administración. Está preparada para conservar las filas existentes. En los pedidos anteriores, el sistema no repone inventario al cancelarlos porque no puede saber si se había reservado.
+La migración final renombra el modelo a español, asigna roles, traslada los nombres de perfiles a Supabase Auth, migra marcas e imágenes, conserva mensajes antiguos sin cuenta en un archivo restringido y lleva el stock a un libro de movimientos. Está protegida por una transacción: ante un error, PostgreSQL revierte la operación completa. Haz una copia de seguridad antes de ejecutarla y no vuelvas a correr las migraciones antiguas después.
 
-Si ya aplicaste `database/migracion_comercio_admin.sql`, vuelve a ejecutar el archivo actualizado para habilitar el borrado seguro de pedidos pendientes o cancelados sin pagos confirmados ni reembolsados.
+Si la base ya tiene datos reales, no repitas `schema.sql` ni `datos_prueba.sql`. Ejecuta solo las migraciones que falten y luego la migración final. La migración final requiere las tablas creadas por comercio y PayPal; si detecta que ya se renombró o quedó parcialmente aplicada, se detiene sin volver a ejecutarse.
 
-Los scripts crean perfiles, categorías, productos, pedidos, líneas de pedido, reseñas y mensajes de contacto; incluyen relaciones, restricciones, índices, trigger de perfil y RLS. El archivo de datos carga seis productos de referencia con URLs de fotografías y puede ejecutarse nuevamente para actualizar el catálogo sin duplicar esos artículos.
+El diseño final y sus pasos están en [DIAGRAMA-RELACIONAL.md](DIAGRAMA-RELACIONAL.md). No se ejecutó esta migración sobre el proyecto Supabase desplegado desde este entorno.
 
 ## 4. Crear el primer administrador de forma segura
 
 1. En **Authentication → Users**, crea el usuario administrador con correo de tu propiedad y una contraseña robusta.
 2. Copia el UUID de ese usuario.
-3. En SQL Editor ejecuta, sustituyendo el UUID:
+3. Después de completar `migracion_esquema_espanol.sql`, en SQL Editor ejecuta, sustituyendo el UUID:
    ```sql
-   update public.profiles
-   set role = 'admin'
-   where id = 'UUID-DEL-USUARIO';
+   update public.usuarios
+   set id_rol = (select id_rol from public.roles where nombre_rol = 'administrador'),
+       esta_activo = true
+   where id_usuario = 'UUID-DEL-USUARIO';
    ```
 4. Inicia sesión en `login.html` y entra a `admin/dashboard.html`.
 
@@ -60,23 +62,23 @@ El registro automático asigna siempre `customer`. No existe un formulario públ
 
 ## 6. Funcionalidades incluidas
 
-- Páginas HTML independientes: inicio, siete categorías, reseñas, asistente, contacto, login, carrito y seis vistas administrativas.
+- Páginas HTML independientes: inicio, siete categorías, reseñas, asistente, contacto, login, carrito y panel administrativo.
 - Identidad visual responsive negra/roja, navbar translúcido, banner SVG local, tarjetas, estados hover y navegación.
 - Catálogo: lectura de productos publicados desde Supabase, búsqueda, filtro por categoría y orden por precio; fallback de demostración claramente rotulado.
 - Carrito persistente en `localStorage`, agregar, eliminar, cantidades y cálculo de total.
-- Checkout con autenticación y validación de stock consultado en Supabase.
+- Checkout con autenticación y validación de existencia calculada desde el historial de movimientos.
 - Reseñas: usuario autenticado, validación, publicación inmediata y moderación administrativa.
 - Asistente conversacional por reglas, con recomendaciones tomadas del catálogo publicado y disponibilidad.
-- Supabase Auth: inicio/cierre de sesión y comprobación de rol en el panel.
-- Administración: estadísticas basadas en Supabase, edición completa de productos, inventario, pedidos, usuarios, reseñas, actividad reciente y combos.
+- Supabase Auth: inicio/cierre de sesión y roles de administrador, empleado y cliente.
+- Administración: estadísticas, productos y marcas relacionadas, movimientos de inventario, pedidos, cuentas, reseñas, mensajes y paquetes.
 - Checkout: dirección de entrega guardada con el pedido y reserva transaccional de inventario para productos y combos.
-- Contacto: validación de campos y persistencia en `contact_messages`.
-- Scripts SQL con PK, FK, CHECK, índices, trigger de perfiles y RLS.
+- Contacto: solo usuarios autenticados pueden enviar una descripción; nombre y correo se leen de Auth y no se duplican en `mensajes_contacto`.
+- Tablas y columnas de negocio en español, PK, FK, CHECK, índices, trigger de usuarios y políticas RLS.
 
 ## 7. Funcionalidades que requieren configuración externa
 
-- Proyecto Supabase y credenciales públicas.
-- Crear usuario(s) en Supabase Auth y promover el primer admin desde SQL Editor.
+- Proyecto Supabase, copia de seguridad y ejecución manual de migraciones en SQL Editor.
+- Crear usuario(s) en Supabase Auth y asignar el primer administrador desde SQL Editor.
 - Datos reales, fotografías reales, precios, inventario, dirección, correo, teléfono y redes oficiales.
 - La librería `@supabase/supabase-js` se carga desde CDN; se requiere conexión a Internet para Auth/DB.
 - Despliega la función administrativa de usuarios desde la carpeta del proyecto con Supabase CLI:
@@ -84,11 +86,12 @@ El registro automático asigna siempre `customer`. No existe un formulario públ
   supabase functions deploy admin-users --project-ref TU_PROJECT_REF
   ```
   La función usa las variables seguras del entorno de Supabase y nunca expone `service_role` al navegador.
+- Después de la migración final, despliega también `supabase/functions/paypal-checkout` para mantener los cobros PayPal conectados al esquema español.
 - Para producción: almacenamiento de imágenes en Supabase Storage, correo transaccional y CAPTCHA/rate limiting para el formulario público de contacto.
 
 ## 8. Seguridad y límites conocidos
 
-- RLS está activado en las tablas protegidas y los permisos se basan en `auth.uid()` y `public.is_admin()`.
+- RLS está activado en las tablas protegidas y los permisos se basan en `auth.uid()` y funciones de rol.
 - Los visitantes solo leen productos publicados y categorías. Clientes solo consultan sus pedidos y crean reseñas propias.
 - Los usuarios no pueden cambiar su rol mediante el cliente.
 - El checkout de esta versión crea pedidos mediante una función RPC que vuelve a consultar precios y stock y reserva inventario dentro de una transacción. Las líneas y los totales no se pueden escribir directamente desde el navegador.
@@ -102,12 +105,12 @@ El registro automático asigna siempre `customer`. No existe un formulario públ
 1. Abrir todas las páginas y comprobar enlaces del navbar/footer.
 2. Añadir artículos desde una categoría, navegar a otra y comprobar persistencia del carrito.
 3. Conectar Supabase, registrar un cliente en Auth y probar login.
-4. Publicar una reseña: debe quedar oculta hasta que un admin la modere.
-5. Enviar un formulario de contacto y comprobar la fila en `contact_messages`.
+4. Publicar una reseña: el nombre debe aparecer desde Auth, sin un campo de nombre duplicado.
+5. Enviar un mensaje autenticado y comprobar la fila en `mensajes_contacto`; sin iniciar sesión el formulario no permite enviar.
 6. Probar el asistente con una consulta y presupuesto; compara solo productos publicados disponibles.
 7. Crear un administrador desde SQL y comprobar acceso al dashboard.
 8. Entrar con usuario cliente a `/admin/dashboard.html`: la interfaz deniega acceso y RLS impide operaciones admin.
-9. Probar CRUD de productos y cambios de estado de pedidos con rol admin.
+9. Probar productos, marcas, movimientos de stock, estados de pedidos, paquetes y moderación con rol de personal.
 10. Revisar consola y pestaña Network en escritorio y móvil.
 
 ## 10. Tecnologías

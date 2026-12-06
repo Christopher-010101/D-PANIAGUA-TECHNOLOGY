@@ -8,7 +8,7 @@
     <div class="admin-shell">
       <aside class="admin-side"><img src="../assets/img/logo.svg" alt="D'Paniagua Technology" class="admin-logo">
         <nav>
-  <a href="dashboard.html">▦ Dashboard</a><a href="productos.html">▣ Productos</a><a href="pedidos.html">▤ Pedidos</a><a href="usuarios.html">♙ Usuarios</a><a href="resenas.html">☆ Reseñas</a><a class="active" href="combos.html">✦ Ofertas y combos</a><a href="../index.html">↗ Ver tienda</a><a href="#" id="logoutBtn">Cerrar sesión</a>
+  <a href="dashboard.html">▦ Dashboard</a><a href="productos.html">▣ Productos</a><a href="pedidos.html">▤ Pedidos</a><a href="usuarios.html">♙ Usuarios</a><a href="resenas.html">☆ Reseñas</a><a href="mensajes.html">✉ Mensajes</a><a class="active" href="combos.html">✦ Ofertas y combos</a><a href="../index.html">↗ Ver tienda</a><a href="#" id="logoutBtn">Cerrar sesión</a>
         </nav>
       </aside>
       <main class="admin-main">
@@ -33,13 +33,11 @@
     
               <label class="field"><span>Nombre del combo</span><input name="name" required maxlength="160">
               </label>
-              <label class="field"><span>Categoría</span><select name="category" required><option>Combos para el hogar</option><option>Combos tecnológicos</option><option>Combos de electrodomésticos</option><option>Combos de muebles</option><option>Accesorios tecnológicos</option></select>
+              <label class="field"><span>Categoría</span><select name="category_id" id="bundleCategory" required><option value="">Cargando categorías…</option></select>
               </label>
 
     
               <label class="field"><span>Precio especial (RD$)</span><input name="price" type="number" min="0" step=".01" required>
-              </label>
-              <label class="field"><span>Cantidad de combos disponibles</span><input name="stock" type="number" min="0" step="1" required value="0">
               </label>
               <label class="field"><span>Imagen principal (URL)</span><input name="image_url" type="url" placeholder="https://…">
               </label>
@@ -49,9 +47,7 @@
               </label>
               <label class="field"><span>Fin de oferta</span><input name="ends_at" type="datetime-local">
               </label>
-              <label class="field"><span>Estado</span><select name="status"><option value="active">Activo</option><option value="inactive">Inactivo</option><option value="sold_out">Agotado</option></select>
-              </label>
-              <label class="check-field"><input name="is_published" type="checkbox"> Publicar combo
+              <label class="field"><span>Estado</span><select name="status"><option value="disponible">Disponible</option><option value="no_disponible">No disponible</option><option value="descontinuado">Descontinuado</option></select>
               </label>
 
     

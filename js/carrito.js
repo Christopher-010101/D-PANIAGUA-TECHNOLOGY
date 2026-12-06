@@ -110,15 +110,20 @@
     if (!form || !window.DP.db) return;
     const { data: { user } = {} } = await window.DP.db.auth.getUser();
     if (!user) return;
-    const profile = await window.DP.db.from("profiles").select("full_name,phone").eq("id", user.id).maybeSingle();
-    if (!form.elements.full_name.value) form.elements.full_name.value = profile.data && profile.data.full_name || user.user_metadata && user.user_metadata.full_name || "";
-    if (!form.elements.phone.value) form.elements.phone.value = profile.data && profile.data.phone || user.phone || "";
+    const profile = await window.DP.db.from("usuarios").select("telefono").eq("id_usuario", user.id).maybeSingle();
+    if (!form.elements.full_name.value) form.elements.full_name.value = user.user_metadata && user.user_metadata.full_name || "";
+    if (!form.elements.phone.value) form.elements.phone.value = profile.data && profile.data.telefono || user.phone || "";
     if (!form.elements.email.value) form.elements.email.value = user.email || "";
   }
   function addressFrom(form) {
     const fd = new FormData(form), values = {};
-    ["full_name", "phone", "email", "province", "municipality", "sector", "street", "house_number", "reference", "instructions"].forEach((key) => {
-      values[key] = String(fd.get(key) || "").trim();
+    const addressFields = {
+      full_name: "nombre_completo", phone: "telefono", email: "correo", province: "provincia",
+      municipality: "municipio", sector: "sector", street: "calle", house_number: "numero_casa",
+      reference: "referencia", instructions: "instrucciones"
+    };
+    Object.entries(addressFields).forEach(([formKey, databaseKey]) => {
+      values[databaseKey] = String(fd.get(formKey) || "").trim();
     });
     return values;
   }
@@ -164,12 +169,12 @@
       <section class="review-order-address">
         <h3>Dirección de entrega</h3>
         <p>
-          ${esc(address.full_name)} · ${esc(address.phone)}<br>
-          ${esc(address.email)}<br>
-          ${esc(address.street)} ${esc(address.house_number)}, ${esc(address.sector)},
-          ${esc(address.municipality)}, ${esc(address.province)}<br>
-          Referencia: ${esc(address.reference)}
-          ${address.instructions ? `<br>Instrucciones: ${esc(address.instructions)}` : ""}
+          ${esc(address.nombre_completo)} · ${esc(address.telefono)}<br>
+          ${esc(address.correo)}<br>
+          ${esc(address.calle)} ${esc(address.numero_casa)}, ${esc(address.sector)},
+          ${esc(address.municipio)}, ${esc(address.provincia)}<br>
+          Referencia: ${esc(address.referencia)}
+          ${address.instrucciones ? `<br>Instrucciones: ${esc(address.instrucciones)}` : ""}
         </p>
       </section>
       <p><strong>Método:</strong> ${esc(labels[method] || method)}</p>
@@ -190,30 +195,56 @@
     const productIds = cart.filter((item) => item.kind !== "bundle").map((item) => item.id);
     const bundleIds = cart.filter((item) => item.kind === "bundle").map((item) => item.id);
     const [productResult, bundleResult] = await Promise.all([
-      productIds.length ? db.from("products").select("id,name,price,compare_at_price,stock,image_url,is_published,status").in("id", productIds) : Promise.resolve({ data: [], error: null }),
-      bundleIds.length ? db.from("bundles").select("id,name,price,stock,image_url,is_published,status,starts_at,ends_at,bundle_items(quantity,products(price,stock,is_published,status))").in("id", bundleIds) : Promise.resolve({ data: [], error: null })
+      productIds.length ? db.from("vista_productos_catalogo").select("*").in("id_producto", productIds) : Promise.resolve({ data: [], error: null }),
+      bundleIds.length ? db.from("vista_paquetes_catalogo").select("*").in("id_paquete", bundleIds) : Promise.resolve({ data: [], error: null })
     ]);
     if (productResult.error || bundleResult.error) throw new Error("No se pudo actualizar precio y existencias desde Supabase.");
-    const products = new Map((productResult.data || []).map((p) => [p.id, p]));
-    const bundles = new Map((bundleResult.data || []).map((b) => [b.id, b]));
+    const products = new Map((productResult.data || []).map((row) => {
+      const product = window.DP.productFromDatabase(row);
+      return [product.id, product];
+    }));
+    const bundles = new Map((bundleResult.data || []).map((row) => [row.id_paquete, {
+      id: row.id_paquete, name: row.nombre_paquete, description: row.descripcion, price: Number(row.precio),
+      image_url: row.imagen_principal, starts_at: row.fecha_inicio, ends_at: row.fecha_fin,
+      status: row.estado_paquete, available: Number(row.unidades_disponibles)
+    }]));
+    const detailsResult = bundleIds.length
+      ? await db.from("detalle_paquetes").select("id_paquete,id_producto,cantidad").in("id_paquete", bundleIds)
+      : { data: [], error: null };
+    if (detailsResult.error) throw detailsResult.error;
+    const componentIds = [...new Set((detailsResult.data || []).map((row) => row.id_producto))];
+    const componentResult = componentIds.length
+      ? await db.from("vista_productos_catalogo").select("*").in("id_producto", componentIds)
+      : { data: [], error: null };
+    if (componentResult.error) throw componentResult.error;
+    const components = new Map((componentResult.data || []).map((row) => {
+      const product = window.DP.productFromDatabase(row);
+      return [product.id, product];
+    }));
+    const detailsByBundle = new Map();
+    for (const row of detailsResult.data || []) {
+      if (!detailsByBundle.has(row.id_paquete)) detailsByBundle.set(row.id_paquete, []);
+      detailsByBundle.get(row.id_paquete).push({ quantity: Number(row.cantidad), products: components.get(row.id_producto) });
+    }
+    for (const [id, bundle] of bundles) bundle.bundle_items = detailsByBundle.get(id) || [];
     const updated = cart.map((item) => {
       if (item.kind !== "bundle") {
         const product = products.get(item.id);
-        if (!product || !product.is_published || product.status !== "active") throw new Error('El producto "' + item.name + '" ya no está disponible.');
+      if (!product || !product.is_published || product.status !== "active") throw new Error('El producto "' + item.name + '" ya no está disponible.');
         if (Number(product.stock) < item.quantity) throw new Error('Quedan ' + product.stock + ' unidad(es) de "' + product.name + '". Ajusta la cantidad.');
         return Object.assign({}, item, { name: product.name, price: Number(product.price), compare_at_price: Number(product.compare_at_price) || null, stock: Number(product.stock), available_stock: Number(product.stock), image: product.image_url || item.image });
       }
       const bundle = bundles.get(item.id);
-      if (!bundle || !bundle.is_published || bundle.status !== "active" || (bundle.starts_at && new Date(bundle.starts_at).getTime() > Date.now()) || (bundle.ends_at && new Date(bundle.ends_at).getTime() <= Date.now())) {
+      if (!bundle || bundle.status !== "disponible" || (bundle.starts_at && new Date(bundle.starts_at).getTime() > Date.now()) || (bundle.ends_at && new Date(bundle.ends_at).getTime() <= Date.now())) {
         throw new Error('El combo "' + item.name + '" ya no está publicado.');
       }
       const entries = bundle.bundle_items || [];
-      const available = entries.length ? Math.min(Number(bundle.stock), ...entries.map((entry) => {
+      const available = entries.length ? Math.min(...entries.map((entry) => {
         const product = entry.products;
         return product && product.is_published && product.status === "active" ? Math.floor(Number(product.stock) / Number(entry.quantity)) : 0;
       })) : 0;
       if (available < item.quantity) throw new Error('El combo "' + bundle.name + '" no tiene suficientes existencias.');
-      const original = entries.reduce((sum, entry) => sum + Number(entry.products && entry.products.price || 0) * Number(entry.quantity), 0);
+      const original = entries.reduce((sum, entry) => sum + Number(entry.products && (entry.products.compare_at_price || entry.products.price) || 0) * Number(entry.quantity), 0);
       return Object.assign({}, item, { name: bundle.name, price: Number(bundle.price), compare_at_price: original, stock: available, available_stock: available, image: bundle.image_url || item.image });
     });
     return updated;
@@ -226,7 +257,7 @@
       const cart = get(), address = addressFrom(form), amount = totals(cart);
       const lines = cart.map((x) => x.name + " x" + x.quantity + " — " + money(x.price * x.quantity)).join("\n");
       const message = "Hola, deseo coordinar una compra con D'Paniagua Technology.\n" + lines + "\nTotal de artículos: " + money(amount.total) + "\nEntrega: " +
-        address.street + " " + address.house_number + ", " + address.sector + ", " + address.municipality + ", " + address.province + "\n" + address.phone + " · " + address.full_name;
+        address.calle + " " + address.numero_casa + ", " + address.sector + ", " + address.municipio + ", " + address.provincia + "\n" + address.telefono + " · " + address.nombre_completo;
       window.open("https://wa.me/" + (config.whatsappNumber || "18296726146") + "?text=" + encodeURIComponent(message), "_blank", "noopener");
       dialog.close();
       return;
@@ -251,7 +282,7 @@
       const result = await db.rpc("create_order_with_inventory", { p_lines: lines, p_delivery_address: address });
       if (result.error) throw result.error;
       const orderId = result.data;
-      const saved = await db.from("orders").select("total,payment_status,status").eq("id", orderId).single();
+      const saved = await db.from("pedidos").select("total,estado_pago,estado_pedido").eq("id_pedido", orderId).single();
       if (saved.error) throw saved.error;
       localStorage.removeItem(storageKey); render(); window.DP.updateCount && window.DP.updateCount();
       dialog.close();

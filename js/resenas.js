@@ -16,10 +16,7 @@
       document.querySelector('#reviewCount').textContent = '0 reseñas';
       return;
     }
-    const { data, error } = await db.from('reviews')
-      .select('id,display_name,rating,body,created_at,is_verified')
-      .eq('is_visible', true)
-      .order('created_at', { ascending: false });
+    const { data, error } = await db.rpc('listar_resenas_publicas', { p_id_producto: null });
     if (error) {
       console.error('Error cargando reseñas:', error);
       list.innerHTML = `<div class="empty">No se pudieron cargar las reseñas: ${esc(error.message)}</div>`;
@@ -28,9 +25,9 @@
     const rows = data || [];
     list.innerHTML = rows.length ? rows.map(r => `
       <article class="review-card">
-        <header><div><b>${esc(r.display_name)}</b><div class="stars">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</div></div>
-        <span class="review-date">${new Date(r.created_at).toLocaleDateString('es-DO')}</span></header>
-        <p>${esc(r.body)}</p>${r.is_verified ? '<span class="small">Compra verificada</span>' : ''}
+        <header><div><b>${esc(r.nombre_autor)}</b><div class="stars">${'★'.repeat(r.calificacion)}${'☆'.repeat(5-r.calificacion)}</div></div>
+        <span class="review-date">${new Date(r.fecha_publicacion).toLocaleDateString('es-DO')}</span></header>
+        <p>${esc(r.comentario)}</p>${r.compra_verificada ? '<span class="small">Compra verificada</span>' : ''}
       </article>`).join('') : '<div class="empty">Todavía no hay reseñas aprobadas.</div>';
     const avg = rows.length ? rows.reduce((sum, r) => sum + Number(r.rating), 0) / rows.length : 0;
     document.querySelector('#reviewAverage').textContent = rows.length ? `${avg.toFixed(1)}/5` : '—';
@@ -40,12 +37,9 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!db) return window.DP.toast('No hay conexión con Supabase.');
-    const name = form.elements.namedItem('display_name').value.trim();
     const body = form.elements.namedItem('body').value.trim();
     const rating = Number(form.elements.namedItem('rating').value);
-    if (name.length < 2 || body.length < 10 || rating < 1 || rating > 5) {
-      return window.DP.toast('Escribe tu nombre, selecciona una calificación y agrega al menos 10 caracteres.');
-    }
+    if (body.length < 10 || rating < 1 || rating > 5) return window.DP.toast('Selecciona una calificación y agrega al menos 10 caracteres.');
     const { data: { user }, error: authError } = await db.auth.getUser();
     if (authError) return window.DP.toast(`No se pudo verificar tu sesión: ${authError.message}`);
     if (!user) {
@@ -54,9 +48,9 @@
     }
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
-    const { error } = await db.from('reviews').insert({
-      user_id: user.id, display_name: name, rating, body,
-      is_visible: false, is_verified: false
+    const { error } = await db.from('resenas').insert({
+      usuario_id: user.id, calificacion: rating, comentario: body,
+      esta_visible: false, compra_verificada: false
     });
     submit.disabled = false;
     if (error) {

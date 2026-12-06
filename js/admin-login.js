@@ -17,13 +17,12 @@
 
     async function checkAdmin(user) {
         if (!user) return false;
-        const { data: profile, error } = await db
-            .from("profiles")
-            .select("role")
-            .eq("id", user.id)
-            .single();
-
-        if (error || profile?.role !== "admin") return false;
+        const { data: profile, error } = await db.from("usuarios")
+            .select("id_rol,esta_activo").eq("id_usuario", user.id).single();
+        if (error || !profile || !profile.esta_activo) return false;
+        const { data: role, error: roleError } = await db.from("roles")
+            .select("nombre_rol").eq("id_rol", profile.id_rol).single();
+        if (roleError || !["administrador", "empleado"].includes(role?.nombre_rol)) return false;
         location.replace(safeNext);
         return true;
     }

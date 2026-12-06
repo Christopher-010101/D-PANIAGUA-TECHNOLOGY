@@ -51,8 +51,47 @@
     return filtered;
   };
 
+  const categorySlug = (name) => {
+    const normalized = String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const known = {
+      "celulares": "celulares",
+      "laptops y computadoras": "laptops",
+      "laptops": "laptops",
+      "tablets": "tablets",
+      "televisores": "televisores",
+      "electrodomesticos": "electrodomesticos",
+      "accesorios tecnologicos": "accesorios",
+      "accesorios": "accesorios",
+      "ofertas": "ofertas",
+    };
+    return known[normalized] || normalized.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  };
+  const productFromDatabase = (row) => ({
+    ...row,
+    id: row.id_producto,
+    name: row.nombre_producto,
+    brand: row.nombre_marca || "",
+    description: row.descripcion,
+    price: Number(row.precio) || 0,
+    compare_at_price: row.precio_referencia == null ? null : Number(row.precio_referencia),
+    stock: Number(row.existencia_actual) || 0,
+    image_url: row.imagen_principal,
+    image_urls: row.imagenes_adicionales || [],
+    image: row.imagen_principal,
+    features: row.caracteristicas || [],
+    category_id: row.id_categoria,
+    brand_id: row.id_marca,
+    category: row.nombre_categoria || "",
+    category_slug: categorySlug(row.nombre_categoria),
+    offer_label: row.etiqueta_oferta,
+    status: row.estado_producto,
+    is_published: row.esta_publicado,
+    created_at: row.fecha_creacion,
+    updated_at: row.fecha_actualizacion,
+  });
+
   window.DP = window.DP || {};
-  Object.assign(window.DP, { toast, $, filterCatalogProducts });
+  Object.assign(window.DP, { toast, $, filterCatalogProducts, categorySlug, productFromDatabase });
 
   const menuButton = $("#menuToggle");
   const navigation = $("#navLinks");

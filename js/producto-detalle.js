@@ -14,8 +14,8 @@
  if(!productId){setMeta('robots','noindex, nofollow');host.innerHTML='<p>No se indicó qué producto quieres consultar. <a href="index.html">Volver al inicio</a>.</p>';form.hidden=true;return;}
 
  if(db){
-  const {data,error}=await db.from('products').select('*,categories(name,slug)').eq('id',productId).maybeSingle();
-  if(!error&&data)product={...data,image:data.image_url,category_slug:data.categories?.slug,category_name:data.categories?.name};
+  const {data,error}=await db.from('vista_productos_catalogo').select('*').eq('id_producto',productId).maybeSingle();
+  if(!error&&data)product=window.DP.productFromDatabase(data);
  }
  if(!product){
   product=(window.DP.demoProducts||[]).find(p=>String(p.id)===productId)||null;
@@ -125,8 +125,8 @@
    reviewList.innerHTML='<p class="small">Este producto de demostración aún no está guardado en Supabase. Cuando lo agregues desde el administrador, podrá recibir reseñas.</p>';
    form.hidden=true;return;
   }
-  const {data,error}=await db.from('reviews').select('id,display_name,rating,body,created_at,is_verified').eq('product_id',product.id).eq('is_visible',true).order('created_at',{ascending:false});
-  if(error){summary.textContent='';reviewList.innerHTML='<p class="small">No se pudieron cargar las reseñas. Ejecuta database/migracion_resenas_publicacion_inmediata.sql en Supabase.</p>';return;}
+  const {data,error}=await db.rpc('listar_resenas_publicas',{p_id_producto:product.id});
+  if(error){summary.textContent='';reviewList.innerHTML='<p class="small">No se pudieron cargar las reseñas aprobadas.</p>';return;}
   const rows=data||[],avg=rows.length?rows.reduce((n,r)=>n+Number(r.rating),0)/rows.length:0;
   summary.innerHTML = `
    <strong>${rows.length ? avg.toFixed(1) : "—"} / 5</strong>
@@ -138,12 +138,12 @@
   reviewList.innerHTML = rows.length
    ? rows.map((review) => `
     <article class="review-entry">
-     <b>${esc(review.display_name)}</b>
-     <span class="review-stars">${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)}</span>
-     <p>${esc(review.body)}</p>
+     <b>${esc(review.nombre_autor)}</b>
+     <span class="review-stars">${"★".repeat(review.calificacion)}${"☆".repeat(5 - review.calificacion)}</span>
+     <p>${esc(review.comentario)}</p>
      <small>
-      ${new Date(review.created_at).toLocaleDateString("es-DO")}
-      ${review.is_verified ? " · Compra verificada" : ""}
+      ${new Date(review.fecha_publicacion).toLocaleDateString("es-DO")}
+      ${review.compra_verificada ? " · Compra verificada" : ""}
      </small>
     </article>
    `).join("")
@@ -167,8 +167,7 @@
   if(body.length<10){window.DP.toast('Escribe al menos 10 caracteres.');return;}
   submit.disabled=true;submit.textContent='Publicando…';
   try{
-   const {data:profile}=await db.from('profiles').select('full_name').eq('id',currentSession.user.id).maybeSingle();
-   const {error}=await db.from('reviews').insert({user_id:currentSession.user.id,product_id:product.id,display_name:profile?.full_name||currentSession.user.email?.split('@')[0]||'Cliente',rating,body,is_visible:true,is_verified:false});
+   const {error}=await db.from('resenas').insert({usuario_id:currentSession.user.id,id_producto:product.id,calificacion:rating,comentario:body,esta_visible:true,compra_verificada:false});
    if(error){window.DP.toast(error.code==='23505'?'Ya publicaste una reseña para este producto.':error.message||'No se pudo publicar la reseña.');return;}
    form.reset();window.DP.toast('¡Tu reseña se publicó correctamente!');await loadReviews();
   }catch(err){window.DP.toast(err.message||'Ocurrió un error al publicar.');}
