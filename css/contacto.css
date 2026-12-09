@@ -8,3 +8,7 @@
   border:1px solid var(--line);
   border-radius:14px
 }
+.contact-item a {
+  color:#ff6478;
+  overflow-wrap:anywhere
+}
